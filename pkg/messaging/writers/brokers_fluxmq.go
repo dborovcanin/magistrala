@@ -12,10 +12,18 @@ import (
 )
 
 const (
-	AllTopic = "writers/#"
+	// AllTopic matches everything in the stream that is read.
+	AllTopic = "#"
 
 	prefix = "writers"
 )
+
+// Stream returns an option to read another stream than "writers", which holds
+// what the Rules Engine picked to be stored. Stream "m" holds every message of
+// every channel.
+func Stream(name string) messaging.Option {
+	return broker.Prefix(name)
+}
 
 // InternalMetadata returns an option for a trusted local-service connection
 // that carries internal metadata over mTLS and consumes the broker-provisioned

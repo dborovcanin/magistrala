@@ -33,12 +33,11 @@ type listMessagesReq struct {
 	chanID    string
 	token     string
 	workspace string
-	key       string
 	pageMeta  readers.PageMetadata
 }
 
 func (req listMessagesReq) validate() error {
-	if req.token == "" && req.key == "" {
+	if req.token == "" {
 		return apiutil.ErrBearerToken
 	}
 
@@ -109,14 +108,13 @@ type deviceViewReq struct {
 	chanID            string
 	token             string
 	workspace         string
-	key               string
 	filterVal         string
 	filterIsPublisher bool
 	pageMeta          readers.PageMetadata
 }
 
 func (req deviceViewReq) validate() error {
-	if req.token == "" && req.key == "" {
+	if req.token == "" {
 		return apiutil.ErrBearerToken
 	}
 

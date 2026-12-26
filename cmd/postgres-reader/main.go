@@ -117,13 +117,10 @@ func main() {
 		grpcReadersV1.RegisterReadersServiceServer(srv, readersgrpcapi.NewReadersServer(repo))
 	}
 
+	// The reader needs no identity of its own: it asks Atom as the caller.
 	atomCfg := atom.LoadConfig()
-	authn := atomauthn.NewAuthentication()
-	clientsClient := atom.NewDevicesCompat(authn)
+	authn := atomauthn.New(atomCfg)
 	atomClient := atom.NewClient(atomCfg)
-	channelsClient := atom.NewChannelsCompat(atomClient)
-	policyEvaluator := atom.NewPolicyEvaluator(atomClient)
-	policyService := atom.NewPolicyService(atomClient)
 	logger.Info("AuthN/AuthZ configured to use Atom")
 
 	invalidation := atomevents.NewRegistry()
@@ -133,40 +130,20 @@ func main() {
 		exitCode = 1
 		return
 	}
-	// Event-driven cache invalidation (MG-14) is an optimization layered on
-	// top of readAuthorizer's own TTL, never a substitute for it: a broker
-	// that refuses or blackholes the connection at startup, or one that drops
-	// out later, must leave the service running on TTL-only invalidation
-	// exactly as it did before this existed -- never block or crash the
-	// reader. (The one path that can still hold up startup is a broker that
-	// accepts TCP and then stalls the AMQP handshake; see atomEventsDialTimeout
-	// in pkg/events/fluxmq/queue_subscriber.go.)
-	if sub, err := fluxmq.NewQueueSubscriber(ctx, atomEvents.BrokerURL, svcName, fluxmq.QueueSubscriberConfig{
+	// Events only make the reader notice sooner that somebody lost access. What
+	// it remembers also runs out by itself, so it works without the broker.
+	//
+	// The queue belongs to the service, and its replicas share it: an event
+	// reaches one of them, and the others wait for the time to run out. To reach
+	// all, give each replica a queue of its own, named after its instance.
+	fluxmq.KeepSubscribed(ctx, atomEvents.BrokerURL, svcName, fluxmq.QueueSubscriberConfig{
 		Exchange:   atomEvents.Exchange,
 		RoutingKey: atomEvents.RoutingKey,
-	}, logger); err != nil {
-		logger.Warn(fmt.Sprintf("Atom events broker unavailable, caches will rely on TTL expiry only: %s", err))
-	} else {
-		defer sub.Close()
-		// The queue is per service, so postgres-reader receives every event.
-		// Replicas of the same service share this queue name and AMQP
-		// round-robins deliveries between them (competing consumers), so a
-		// given event invalidates only one replica's in-memory cache; the
-		// others fall back to TTL expiry -- the same "slower, not wrong"
-		// degradation as a broker outage. A multi-replica deployment that
-		// wants per-replica invalidation must give each replica its own queue
-		// name (e.g. suffixed with the instance ID); NewQueueSubscriber
-		// documents that a distinct queue name yields a full independent
-		// copy.
-		queue := "atom.events." + svcName
-		if err := sub.Subscribe(ctx, events.SubscriberConfig{
-			Consumer: svcName,
-			Stream:   queue,
-			Handler:  atomevents.NewHandler(invalidation, logger),
-		}); err != nil {
-			logger.Warn(fmt.Sprintf("failed to subscribe to Atom events, caches will rely on TTL expiry only: %s", err))
-		}
-	}
+	}, events.SubscriberConfig{
+		Consumer: svcName,
+		Stream:   "atom.events." + svcName,
+		Handler:  atomevents.NewHandler(invalidation, logger),
+	}, logger)
 
 	httpServerConfig := server.Config{Port: defSvcHTTPPort}
 	if err := env.ParseWithOptions(&httpServerConfig, env.Options{Prefix: envPrefixHTTP}); err != nil {
@@ -174,7 +151,7 @@ func main() {
 		exitCode = 1
 		return
 	}
-	hs := httpserver.NewServer(ctx, cancel, svcName, httpServerConfig, httpapi.MakeHandler(repo, authn, clientsClient, channelsClient, policyEvaluator, policyService, atomClient, invalidation, svcName, cfg.InstanceID), logger)
+	hs := httpserver.NewServer(ctx, cancel, svcName, httpServerConfig, httpapi.MakeHandler(repo, authn, atomClient, invalidation, svcName, cfg.InstanceID), logger)
 
 	if cfg.SendTelemetry {
 		chc := chclient.New(svcName, magistrala.Version, logger, cancel)

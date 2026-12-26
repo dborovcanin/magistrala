@@ -91,7 +91,7 @@ The config file controls subscription topics and optional transformer settings f
 
 ```toml
 ["subscriber"]
-topics = ["writers/#"]
+topics = ["#"]
 
 [transformer]
 format = "senml"
@@ -104,21 +104,28 @@ time_fields = [
 ]
 ```
 
-The topic filter uses slash-delimited MQTT-style syntax (`+`, `#`) in the config file. Writers do not expose broker mode, delivery policy, or consumer-group settings in this file. They always consume through the stream-backed broker adapter in `pkg/messaging/writers`, which publishes to and consumes from the `writers` stream queue.
+The topics use MQTT syntax (`+`, `#`) and are relative to the stream, which `MG_WRITERS_STREAM` names:
+
+| `MG_WRITERS_STREAM` | What a writer stores | Topics look like |
+| --- | --- | --- |
+| `writers` (default) | what the Rules Engine sends to it | `<workspace>/c/<channel>/<subtopic>` |
+| `m` | every message of every channel | `<workspace>/c/<channel>/<subtopic>` |
+
+The Compose stack sets `m`, because it runs without the Rules Engine. A message that a writer cannot parse is logged and skipped.
 
 ## Features
 
 - **Message persistence**: Stores incoming SenML messages into PostgreSQL or TimescaleDB.
 - **JSON payload support**: Saves JSON payloads into dynamically created tables.
 - **Stream-backed ingestion**: Consumes through FluxMQ stream queues.
-- **Configurable subscription**: Limits ingestion to specific `writers/<channel>/<subtopic>` topics.
+- **Configurable subscription**: Limits ingestion to some workspaces, channels or subtopics.
 - **Observability**: Exposes `/health` and `/metrics` endpoints, with Jaeger tracing.
 
 ## Architecture
 
 ### Runtime flow
 
-1. The rules engine publishes writer messages under `writers/<channel>/<subtopic>`.
+1. A device publishes to a channel, or the Rules Engine to the `writers` stream.
 2. The writer loads `config.toml` to select topic filters and transformer settings.
 3. The broker adapter consumes from the underlying stream-backed implementation.
 4. The consumer converts messages to SenML or JSON payloads.

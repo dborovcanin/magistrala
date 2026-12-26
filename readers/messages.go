@@ -157,8 +157,8 @@ type PageMetadata struct {
 // All three slices project the same held-device set. PublisherIDs and DeviceIDs
 // hold their platform UUIDs and external serials respectively, so narrowing the
 // device set must narrow both together, never one alone. SelfPublisherIDs is the
-// subset of PublisherIDs not flagged as a gateway (attributes.is_gateway, spec
-// §8 A12): for those devices, a row naming one as publisher is trusted as its
+// subset of PublisherIDs not flagged as a gateway (the device's
+// isGateway): for those devices, a row naming one as publisher is trusted as its
 // own self-published data regardless of what device_id holds, since an ordinary
 // device's own SenML base name (or an equivalent JSON key) can legitimately
 // populate device_id without the row being relayed for anyone else (R1) — a row

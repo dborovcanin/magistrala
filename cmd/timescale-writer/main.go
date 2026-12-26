@@ -45,6 +45,7 @@ type config struct {
 	LogLevel         string  `env:"MG_TIMESCALE_WRITER_LOG_LEVEL"          envDefault:"info"`
 	ConfigPath       string  `env:"MG_TIMESCALE_WRITER_CONFIG_PATH"        envDefault:"/config.toml"`
 	BrokerURL        string  `env:"MG_MESSAGE_BROKER_URL"                  envDefault:"amqp://guest:guest@localhost:5682/"`
+	Stream           string  `env:"MG_WRITERS_STREAM"                      envDefault:"writers"`
 	BrokerClientCert string  `env:"MG_TIMESCALE_WRITER_BROKER_CLIENT_CERT" envDefault:""`
 	BrokerClientKey  string  `env:"MG_TIMESCALE_WRITER_BROKER_CLIENT_KEY"  envDefault:""`
 	BrokerCACerts    string  `env:"MG_TIMESCALE_WRITER_BROKER_CA_CERTS"    envDefault:""`
@@ -120,7 +121,7 @@ func main() {
 	// listener need none. Passing the option with empty paths would fail the
 	// connection outright, so only ask for it once one of them is configured. A
 	// partial configuration still fails, since half an identity is not a usable one.
-	var brokerOpts []messaging.Option
+	brokerOpts := []messaging.Option{writers.Stream(cfg.Stream)}
 	if cfg.BrokerClientCert != "" || cfg.BrokerClientKey != "" || cfg.BrokerCACerts != "" {
 		brokerOpts = append(brokerOpts, writers.InternalMetadata(cfg.BrokerClientCert, cfg.BrokerClientKey, cfg.BrokerCACerts))
 	}
