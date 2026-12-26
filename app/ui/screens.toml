@@ -6,9 +6,8 @@
 # access rules. "member" is a guest: what they see, a grant gave them.
 #
 # Gateways, connections, type versions and what is in a group are parts of the
-# page they belong to. Rules and reports are made through their own services, so
-# they are only found and shared here. Devices are registered, and people
-# invited, through Atom's own API, which also handles their credentials.
+# page they belong to. Devices are registered, and people invited, through Atom's
+# own API, which also handles their credentials.
 
 [[screen]]
 id = "devices"
@@ -172,42 +171,6 @@ kind = "edit"
 model = "Group"
 roles = ["member", "admin", "operator", "viewer"]
 fields = ["name", "description", "tags", "metadata"]
-
-[[screen]]
-id = "rules"
-title = "Rules"
-kind = "list"
-model = "Rule"
-roles = ["member", "admin", "operator", "viewer"]
-fields = ["name", "input", "enabled", "tags"]
-actions = { "search" = ["member", "admin", "operator", "viewer"] }
-
-[[screen]]
-id = "rule"
-title = "Rule"
-kind = "detail"
-model = "Rule"
-roles = ["member", "admin", "operator", "viewer"]
-fields = ["name", "input", "enabled", "tags", "createdAt", "updatedAt"]
-actions = { "share" = ["admin", "operator"] }
-
-[[screen]]
-id = "reports"
-title = "Reports"
-kind = "list"
-model = "Report"
-roles = ["member", "admin", "operator", "viewer"]
-fields = ["name", "description", "enabled"]
-actions = { "search" = ["member", "admin", "operator", "viewer"] }
-
-[[screen]]
-id = "report"
-title = "Report"
-kind = "detail"
-model = "Report"
-roles = ["member", "admin", "operator", "viewer"]
-fields = ["name", "description", "enabled", "createdAt", "updatedAt"]
-actions = { "share" = ["admin", "operator"] }
 
 [[screen]]
 id = "dashboards"

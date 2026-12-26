@@ -27,7 +27,6 @@ const groups = () => import("./screens/groups");
 const types = () => import("./screens/types");
 const links = () => import("./screens/links");
 const dashboards = () => import("./screens/dashboards");
-const automation = () => import("./screens/automation");
 const people = () => import("./screens/people");
 const setup = () => import("./screens/setup");
 const account = () => import("./screens/account");
@@ -58,10 +57,6 @@ const SCREENS: [path: string, need: Need, screen: ComponentType][] = [
   ["/group/:id", "member", from(groups, "Group")],
   ["/new-group", "operator", from(groups, "NewGroup")],
   ["/edit-group/:id", "member", from(groups, "EditGroup")],
-  ["/rules", "member", from(automation, "Rules")],
-  ["/rule/:id", "member", from(automation, "Rule")],
-  ["/reports", "member", from(automation, "Reports")],
-  ["/report/:id", "member", from(automation, "Report")],
   ["/dashboards", "member", from(dashboards, "Dashboards")],
   ["/dashboard/:id", "member", from(dashboards, "Dashboard")],
   ["/new-dashboard", "member", from(dashboards, "NewDashboard")],

@@ -31,15 +31,6 @@ const WAYS: Partial<Record<atom.Model, Way[]>> = {
     ["technician", "Can service", "Sees the devices in it and changes their settings, without messages"],
     ["manager", "Can manage", "Sees and changes everything in it"],
   ],
-  Rule: [
-    ["rule_viewer", "Can view", "Sees the rule"],
-    ["alarm_handler", "Can handle alarms", "Sees the rule and takes care of its alarms"],
-    ["rule_editor", "Can edit", "Sees and changes the rule"],
-  ],
-  Report: [
-    ["report_viewer", "Can view", "Sees the report"],
-    ["report_editor", "Can edit", "Sees and changes the report"],
-  ],
   Dashboard: [
     ["dashboard_viewer", "Can view", "Opens the dashboard"],
     ["dashboard_editor", "Can edit", "Opens and changes the dashboard"],

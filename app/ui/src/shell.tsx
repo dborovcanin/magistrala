@@ -15,7 +15,6 @@ import {
   Sun,
   User,
   Users,
-  Workflow,
 } from "lucide-react";
 import { type ReactNode, Suspense, useState } from "react";
 import { NavLink, useLocation } from "react-router";
@@ -29,7 +28,6 @@ const PLACES: { path: string; name: string; icon: typeof Cpu; need?: Need; also:
   { path: "/devices", name: "Devices", icon: Cpu, also: /device|group|gateway-link|setup/ },
   { path: "/channels", name: "Channels", icon: RadioTower, also: /channel/ },
   { path: "/dashboards", name: "Dashboards", icon: ChartLine, also: /dashboard/ },
-  { path: "/rules", name: "Automation", icon: Workflow, also: /rule|report/ },
   { path: "/people", name: "People", icon: Users, need: "admin", also: /people|team/ },
   { path: "/teams", name: "Teams", icon: Users, need: "operator", also: /team/ },
 ];
