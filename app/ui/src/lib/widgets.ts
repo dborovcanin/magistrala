@@ -5,7 +5,7 @@
 
 import { type Box, COLUMNS, room, settle } from "./grid";
 
-export type WidgetKind = "line" | "area" | "bar" | "value" | "gauge" | "table" | "switch";
+export type WidgetKind = "line" | "area" | "bar" | "value" | "gauge" | "table" | "map" | "switch";
 
 /** How wide and high a new one is, and how small it may be made. */
 export const SIZES: Record<WidgetKind, { w: number; h: number; least: [w: number, h: number] }> = {
@@ -15,6 +15,7 @@ export const SIZES: Record<WidgetKind, { w: number; h: number; least: [w: number
   value: { w: 3, h: 4, least: [2, 2] },
   gauge: { w: 3, h: 4, least: [2, 3] },
   table: { w: 6, h: 5, least: [3, 3] },
+  map: { w: 6, h: 6, least: [3, 4] },
   switch: { w: 3, h: 4, least: [2, 3] },
 };
 

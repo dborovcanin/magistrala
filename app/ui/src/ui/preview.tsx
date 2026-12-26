@@ -36,7 +36,13 @@ const SHAPES: Record<WidgetKind, { d: string; line: string; width: number; fill?
     line: y === 10 ? "--ink-soft" : "--line-strong",
     width: 1,
   })),
-  // A point without a length is a round dot.
+  // Points without a length are round dots.
+  map: [
+    { d: "M-20 45 25 -10 60 25 120 5", line: "--line", width: 1 },
+    { d: "M20 60 20 60", line: "--link", width: 4 },
+    { d: "M55 80 55 80", line: "--link", width: 4 },
+    { d: "M80 40 80 40", line: "--link", width: 4 },
+  ],
   switch: [
     { d: "M35 50H65", line: "--on", width: 9 },
     { d: "M65 50 65 50", line: "--surface", width: 6.5 },

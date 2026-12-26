@@ -21,18 +21,18 @@ it("finds what a template asks for, once each", () => {
 
 it("reads a layout, and passes over what it doesn't know", () => {
   const line = { type: "line", channel: "telemetry" } as const;
-  expect(widgetsOf(JSON.stringify({ widgets: [line, { type: "map" }, null] }))).toEqual([line]);
+  expect(widgetsOf(JSON.stringify({ widgets: [line, { type: "pie" }, null] }))).toEqual([line]);
   expect(widgetsOf({ widgets: [line] })).toEqual([line]);
   expect(widgetsOf("{")).toEqual([]);
   expect(widgetsOf(null)).toEqual([]);
 });
 
 it("keeps what other programs have in a layout", () => {
-  const map = { type: "map", channel: "a" };
+  const pie = { type: "pie", channel: "a" };
   const line: Widget = { type: "line", channel: "telemetry" };
-  expect(layoutWith(JSON.stringify({ theirs: 1, widgets: [map, line] }), [])).toEqual({
+  expect(layoutWith(JSON.stringify({ theirs: 1, widgets: [pie, line] }), [])).toEqual({
     theirs: 1,
-    widgets: [map],
+    widgets: [pie],
   });
   expect(layoutWith("{", [line])).toEqual({ widgets: [line] });
 });

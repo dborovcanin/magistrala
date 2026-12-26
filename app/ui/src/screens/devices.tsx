@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useParams } from "react-router";
 import * as atom from "../api/atom";
 import { To, useApp, useChanged, useGo, useMay, useParts, useRecord, useRecords } from "../lib/app";
+import { dataOf, placeOf, readPlace, withPlace, writtenPlace } from "../lib/places";
 import { common, RecordForm } from "../ui/form";
 import {
   Ago,
@@ -28,6 +29,7 @@ import {
 import { type Column, RecordList, useStates } from "../ui/list";
 import { Part } from "../ui/parts";
 import { type Option, Picker } from "../ui/picker";
+import { PlaceMap } from "../ui/place";
 import { Readings } from "../ui/readings";
 import { Loaded, Screen } from "../ui/screen";
 import { ShareButton } from "../ui/share";
@@ -138,6 +140,7 @@ export function Device() {
   const go = useGo();
   const changed = useChanged();
   const device = useRecord("Device", id);
+  const at = placeOf(device.data?.metadata);
   const { may, ready } = useMay("Device", id);
   const types = useTypeNames();
   const [asks, setAsks] = useState<"delete" | "disable" | "key">();
@@ -310,8 +313,15 @@ export function Device() {
                         </dd>
                       </>
                     )}
-                    <Extra value={d.metadata} />
+                    <Extra value={at ? withPlace(d.metadata, undefined) : d.metadata} />
+                    {at && (
+                      <>
+                        <dt>Location</dt>
+                        <dd>{writtenPlace(at)}</dd>
+                      </>
+                    )}
                   </dl>
+                  {at && <PlaceMap at={at} name={d.name ?? "The device"} />}
                 </Card>
                 {d.isGateway ? (
                   <Part
@@ -549,6 +559,14 @@ function Keys({ id, name, onClose }: { id: string; name: string; onClose: () => 
   );
 }
 
+/** The extra data as two fields: where the device is, and the rest. */
+function location(metadata: unknown) {
+  const at = placeOf(metadata);
+  return at
+    ? { location: writtenPlace(at), metadata: withPlace(metadata, undefined) }
+    : { location: null, metadata: metadata ? dataOf(metadata) : null };
+}
+
 export function EditDevice() {
   const { id = "" } = useParams();
   const { workspace, is } = useApp();
@@ -583,13 +601,28 @@ export function EditDevice() {
                   hint: "It sends messages for devices that can't reach the platform themselves.",
                 },
                 common.tags,
+                {
+                  name: "location",
+                  label: "Location",
+                  kind: "place",
+                  hint: "Paste it from a map, or press on this one. Where it says itself, that counts.",
+                },
                 common.metadata,
               ]}
-              from={d}
+              from={{ ...d, ...location(d.metadata) }}
               send="Save"
               action="update"
               back={`/device/${id}`}
-              onSend={async values => {
+              onSend={async ({ location: at, ...values }) => {
+                // Both are kept in one place.
+                if (at !== undefined || "metadata" in values) {
+                  const now = location(d.metadata);
+                  const place = at === undefined ? now.location : at;
+                  values.metadata = withPlace(
+                    "metadata" in values ? values.metadata : now.metadata,
+                    readPlace(String(place ?? "")),
+                  );
+                }
                 await atom.update(workspace.id, "Device", id, values);
                 await changed();
                 go(`/device/${id}`);

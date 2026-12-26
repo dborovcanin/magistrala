@@ -49,9 +49,9 @@ Device = [
   { id = 1500, tenant = 4, name = "farm-gateway", external_id = "FG-01", isGateway = true, tags = "gateway" },
   { id = 1501, tenant = 4, name = "weather-north", external_id = "FW-01", isGateway = false, deviceTypeVersion = 521, groups = [600], tags = "weather" },
   { id = 1502, tenant = 4, name = "weather-south", external_id = "FW-02", isGateway = false, deviceTypeVersion = 521, groups = [603], tags = "weather" },
-  { id = 1503, tenant = 4, name = "pump-river", external_id = "FP-01", isGateway = false, deviceTypeVersion = 522, groups = [606], tags = "pump" },
-  { id = 1504, tenant = 4, name = "pump-well", external_id = "FP-02", isGateway = false, deviceTypeVersion = 522, groups = [606], tags = "pump" },
-  { id = 1505, tenant = 4, name = "pump-orchard", external_id = "FP-03", isGateway = false, deviceTypeVersion = 522, groups = [604, 606], tags = "pump" },
+  { id = 1503, tenant = 4, name = "pump-river", external_id = "FP-01", isGateway = false, deviceTypeVersion = 522, groups = [606], tags = "pump", metadata = '{"location":{"latitude":43.7046,"longitude":16.6402}}' },
+  { id = 1504, tenant = 4, name = "pump-well", external_id = "FP-02", isGateway = false, deviceTypeVersion = 522, groups = [606], tags = "pump", metadata = '{"location":{"latitude":43.7012,"longitude":16.6455}}' },
+  { id = 1505, tenant = 4, name = "pump-orchard", external_id = "FP-03", isGateway = false, deviceTypeVersion = 522, groups = [604, 606], tags = "pump", metadata = '{"location":{"latitude":43.6987,"longitude":16.6371}}' },
 ]
 
 Channel = [
@@ -63,7 +63,7 @@ Channel = [
 
 Dashboard = [
   { id = 660, workspace = 4, owner = 1051, name = "Today on the farm", shared = true, layout = '{"widgets":[{"type":"value","title":"Temperature","channel":"weather","measurement":"temperature","device":"FW-01"},{"type":"gauge","title":"Wind","channel":"weather","measurement":"wind_speed","device":"FW-01","min":0,"max":25},{"type":"value","title":"River pump","channel":"pumps","measurement":"pump_running","device":"FP-01"},{"type":"gauge","title":"Pressure at the well","channel":"pumps","measurement":"pressure","device":"FP-02","min":0,"max":8},{"type":"line","title":"Light","channel":"weather","measurement":"illuminance","width":6},{"type":"line","title":"Soil moisture","channel":"soil","measurement":"soil_moisture","width":6}]}' },
-  { id = 661, workspace = 4, owner = 1051, name = "Pumps", description = "Turn them on and off", shared = true, layout = '{"widgets":[{"type":"switch","title":"River pump","channel":"pumps","to":"pumps.commands","device":"FP-01","measurement":"pump_running"},{"type":"switch","title":"Well pump","channel":"pumps","to":"pumps.commands","device":"FP-02","measurement":"pump_running"},{"type":"switch","title":"Orchard pump","channel":"pumps","to":"pumps.commands","device":"FP-03","measurement":"pump_running"},{"type":"area","title":"Pressure","channel":"pumps","measurement":"pressure"}]}' },
+  { id = 661, workspace = 4, owner = 1051, name = "Pumps", description = "Turn them on and off", shared = true, layout = '{"widgets":[{"type":"switch","title":"River pump","channel":"pumps","to":"pumps.commands","device":"FP-01","measurement":"pump_running"},{"type":"switch","title":"Well pump","channel":"pumps","to":"pumps.commands","device":"FP-02","measurement":"pump_running"},{"type":"switch","title":"Orchard pump","channel":"pumps","to":"pumps.commands","device":"FP-03","measurement":"pump_running"},{"type":"map","title":"Where they are","channel":"pumps","measurement":"pump_running"},{"type":"area","title":"Pressure","channel":"pumps","measurement":"pressure"}]}' },
 ]
 
 Membership = [

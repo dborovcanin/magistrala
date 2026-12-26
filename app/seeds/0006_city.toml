@@ -120,12 +120,12 @@ Device = [
   { id = 1304, tenant = 3, name = "lora-waste-2", external_id = "LG-W-2", isGateway = true, deviceTypeVersion = 506, tags = "gateway" },
   { id = 1305, tenant = 3, name = "lora-traffic-1", external_id = "LG-T-1", isGateway = true, deviceTypeVersion = 506, tags = "gateway" },
   { id = 1306, tenant = 3, name = "meter-concentrator-1", external_id = "LG-E-1", isGateway = true, deviceTypeVersion = 506, tags = "gateway" },
-  { id = 1310, tenant = 3, name = "air-cathedral", external_id = "AQ-CATHEDRAL", isGateway = false, deviceTypeVersion = 501, groups = [703, 782], gateways = [1302], tags = "air" },
-  { id = 1311, tenant = 3, name = "air-port", external_id = "AQ-PORT", isGateway = false, deviceTypeVersion = 501, groups = [713, 782], gateways = [1302], tags = "air" },
-  { id = 1312, tenant = 3, name = "traffic-bridge", external_id = "TC-BRIDGE", isGateway = false, deviceTypeVersion = 504, groups = [725], gateways = [1305], tags = "traffic" },
-  { id = 1313, tenant = 3, name = "meter-town-hall-0", external_id = "EM-TH-0", isGateway = false, deviceTypeVersion = 505, groups = [784], gateways = [1306], tags = "energy" },
-  { id = 1314, tenant = 3, name = "meter-town-hall-1", external_id = "EM-TH-1", isGateway = false, deviceTypeVersion = 505, groups = [785], gateways = [1306], tags = "energy" },
-  { id = 1315, tenant = 3, name = "bin-market", external_id = "SB-MARKET", isGateway = false, deviceTypeVersion = 503, groups = [704, 781], gateways = [1303], tags = "waste" },
+  { id = 1310, tenant = 3, name = "air-cathedral", external_id = "AQ-CATHEDRAL", isGateway = false, deviceTypeVersion = 501, groups = [703, 782], gateways = [1302], tags = "air", metadata = '{"location":{"latitude":43.5081,"longitude":16.4402}}' },
+  { id = 1311, tenant = 3, name = "air-port", external_id = "AQ-PORT", isGateway = false, deviceTypeVersion = 501, groups = [713, 782], gateways = [1302], tags = "air", metadata = '{"location":{"latitude":43.5031,"longitude":16.4431}}' },
+  { id = 1312, tenant = 3, name = "traffic-bridge", external_id = "TC-BRIDGE", isGateway = false, deviceTypeVersion = 504, groups = [725], gateways = [1305], tags = "traffic", metadata = '{"location":{"latitude":43.5168,"longitude":16.4672}}' },
+  { id = 1313, tenant = 3, name = "meter-town-hall-0", external_id = "EM-TH-0", isGateway = false, deviceTypeVersion = 505, groups = [784], gateways = [1306], tags = "energy", metadata = '{"location":{"latitude":43.5100,"longitude":16.4386}}' },
+  { id = 1314, tenant = 3, name = "meter-town-hall-1", external_id = "EM-TH-1", isGateway = false, deviceTypeVersion = 505, groups = [785], gateways = [1306], tags = "energy", metadata = '{"location":{"latitude":43.5100,"longitude":16.4386}}' },
+  { id = 1315, tenant = 3, name = "bin-market", external_id = "SB-MARKET", isGateway = false, deviceTypeVersion = 503, groups = [704, 781], gateways = [1303], tags = "waste", metadata = '{"location":{"latitude":43.5078,"longitude":16.4431}}' },
   # Broken: no serial, no type, in no group.
   { id = 1320, tenant = 3, name = "unknown box", isGateway = false },
 ]
@@ -151,6 +151,7 @@ Dashboard = [
   { id = 864, workspace = 3, owner = 1002, name = "Iris's notes", shared = false, layout = '{"widgets":[]}' },
   { id = 865, workspace = 3, owner = 1006, name = "Air I breathe", description = "A guest's own", shared = false, layout = '{"widgets":[{"type":"line","title":"Particles","channel":"air","measurement":"pm25","device":"AQ-CATHEDRAL","width":12}]}' },
   { id = 866, workspace = 3, owner = 1001, name = "A channel that is gone", description = "Its chart says so", shared = true, layout = '{"widgets":[{"type":"line","title":"Nothing","channel":"no-such-channel","measurement":"pm25"},{"type":"gauge","title":"Nothing either","channel":"air","measurement":"no_such_value","device":"AQ-PORT","min":0,"max":10}]}' },
+  { id = 867, workspace = 3, owner = 1001, name = "City map", description = "What the air and the roads are like, and where", tags = "daily", shared = true, layout = '{"widgets":[{"type":"map","title":"Fine particles","channel":"air","measurement":"pm25","x":0,"y":0,"w":7,"h":8},{"type":"map","title":"Vehicles per hour","channel":"traffic","measurement":"vehicles_per_hour","x":7,"y":0,"w":5,"h":8},{"type":"area","title":"Vehicles at the bridge","channel":"traffic","measurement":"vehicles_per_hour","device":"TC-BRIDGE","x":0,"y":8,"w":12,"h":4}]}' },
 ]
 
 Membership = [
@@ -265,7 +266,27 @@ fields = { tenant = 3, name = "parking-old-town-{n}", external_id = "PK-{n}", is
 [[generate]]
 model = "Device"
 count = 10
-fields = { tenant = 3, name = "air-old-town-{n}", external_id = "AQ-{n}", isGateway = false, deviceTypeVersion = 501, groups = [703, 782], gateways = [1302], tags = "air" }
+[generate.fields]
+tenant = 3
+name = "air-old-town-{n}"
+external_id = "AQ-{n}"
+isGateway = false
+deviceTypeVersion = 501
+groups = [703, 782]
+gateways = [1302]
+tags = "air"
+metadata = [
+  '{"location":{"latitude":43.5076,"longitude":16.4353}}',
+  '{"location":{"latitude":43.5099,"longitude":16.4344}}',
+  '{"location":{"latitude":43.5091,"longitude":16.4379}}',
+  '{"location":{"latitude":43.5057,"longitude":16.4396}}',
+  '{"location":{"latitude":43.5056,"longitude":16.4387}}',
+  '{"location":{"latitude":43.5058,"longitude":16.4346}}',
+  '{"location":{"latitude":43.5083,"longitude":16.4434}}',
+  '{"location":{"latitude":43.5062,"longitude":16.4362}}',
+  '{"location":{"latitude":43.5097,"longitude":16.4449}}',
+  '{"location":{"latitude":43.5093,"longitude":16.4383}}',
+]
 
 [[generate]]
 model = "Device"
@@ -275,7 +296,25 @@ fields = { tenant = 3, name = "bin-old-town-{n}", external_id = "SB-{n}", isGate
 [[generate]]
 model = "Device"
 count = 8
-fields = { tenant = 3, name = "traffic-old-town-{n}", external_id = "TC-{n}", isGateway = false, deviceTypeVersion = 504, groups = [705], gateways = [1305], tags = "traffic" }
+[generate.fields]
+tenant = 3
+name = "traffic-old-town-{n}"
+external_id = "TC-{n}"
+isGateway = false
+deviceTypeVersion = 504
+groups = [705]
+gateways = [1305]
+tags = "traffic"
+metadata = [
+  '{"location":{"latitude":43.5121,"longitude":16.4341}}',
+  '{"location":{"latitude":43.5113,"longitude":16.4370}}',
+  '{"location":{"latitude":43.5063,"longitude":16.4349}}',
+  '{"location":{"latitude":43.5075,"longitude":16.4433}}',
+  '{"location":{"latitude":43.5066,"longitude":16.4405}}',
+  '{"location":{"latitude":43.5098,"longitude":16.4380}}',
+  '{"location":{"latitude":43.5091,"longitude":16.4343}}',
+  '{"location":{"latitude":43.5057,"longitude":16.4360}}',
+]
 
 [[generate]]
 model = "Device"
@@ -290,7 +329,25 @@ fields = { tenant = 3, name = "parking-harbour-{n}", external_id = "PK-{n}", isG
 [[generate]]
 model = "Device"
 count = 8
-fields = { tenant = 3, name = "air-harbour-{n}", external_id = "AQ-{n}", isGateway = false, deviceTypeVersion = 501, groups = [713, 782], gateways = [1302], tags = "air" }
+[generate.fields]
+tenant = 3
+name = "air-harbour-{n}"
+external_id = "AQ-{n}"
+isGateway = false
+deviceTypeVersion = 501
+groups = [713, 782]
+gateways = [1302]
+tags = "air"
+metadata = [
+  '{"location":{"latitude":43.5058,"longitude":16.4471}}',
+  '{"location":{"latitude":43.5032,"longitude":16.4490}}',
+  '{"location":{"latitude":43.5042,"longitude":16.4456}}',
+  '{"location":{"latitude":43.5066,"longitude":16.4504}}',
+  '{"location":{"latitude":43.5027,"longitude":16.4489}}',
+  '{"location":{"latitude":43.5047,"longitude":16.4525}}',
+  '{"location":{"latitude":43.5061,"longitude":16.4455}}',
+  '{"location":{"latitude":43.5079,"longitude":16.4434}}',
+]
 
 [[generate]]
 model = "Device"
@@ -300,7 +357,25 @@ fields = { tenant = 3, name = "bin-harbour-{n}", external_id = "SB-{n}", isGatew
 [[generate]]
 model = "Device"
 count = 8
-fields = { tenant = 3, name = "traffic-harbour-{n}", external_id = "TC-{n}", isGateway = false, deviceTypeVersion = 504, groups = [715], gateways = [1305], tags = "traffic" }
+[generate.fields]
+tenant = 3
+name = "traffic-harbour-{n}"
+external_id = "TC-{n}"
+isGateway = false
+deviceTypeVersion = 504
+groups = [715]
+gateways = [1305]
+tags = "traffic"
+metadata = [
+  '{"location":{"latitude":43.5039,"longitude":16.4511}}',
+  '{"location":{"latitude":43.5021,"longitude":16.4479}}',
+  '{"location":{"latitude":43.5013,"longitude":16.4500}}',
+  '{"location":{"latitude":43.5064,"longitude":16.4489}}',
+  '{"location":{"latitude":43.5071,"longitude":16.4458}}',
+  '{"location":{"latitude":43.5059,"longitude":16.4491}}',
+  '{"location":{"latitude":43.5051,"longitude":16.4475}}',
+  '{"location":{"latitude":43.5069,"longitude":16.4533}}',
+]
 
 [[generate]]
 model = "Device"
@@ -315,7 +390,25 @@ fields = { tenant = 3, name = "parking-riverside-{n}", external_id = "PK-{n}", i
 [[generate]]
 model = "Device"
 count = 8
-fields = { tenant = 3, name = "air-riverside-{n}", external_id = "AQ-{n}", isGateway = false, deviceTypeVersion = 501, groups = [723, 782], gateways = [1302], tags = "air" }
+[generate.fields]
+tenant = 3
+name = "air-riverside-{n}"
+external_id = "AQ-{n}"
+isGateway = false
+deviceTypeVersion = 501
+groups = [723, 782]
+gateways = [1302]
+tags = "air"
+metadata = [
+  '{"location":{"latitude":43.5183,"longitude":16.4710}}',
+  '{"location":{"latitude":43.5154,"longitude":16.4714}}',
+  '{"location":{"latitude":43.5195,"longitude":16.4749}}',
+  '{"location":{"latitude":43.5208,"longitude":16.4664}}',
+  '{"location":{"latitude":43.5177,"longitude":16.4710}}',
+  '{"location":{"latitude":43.5152,"longitude":16.4685}}',
+  '{"location":{"latitude":43.5162,"longitude":16.4644}}',
+  '{"location":{"latitude":43.5154,"longitude":16.4722}}',
+]
 
 [[generate]]
 model = "Device"
@@ -325,7 +418,25 @@ fields = { tenant = 3, name = "bin-riverside-{n}", external_id = "SB-{n}", isGat
 [[generate]]
 model = "Device"
 count = 8
-fields = { tenant = 3, name = "traffic-riverside-{n}", external_id = "TC-{n}", isGateway = false, deviceTypeVersion = 504, groups = [725], gateways = [1305], tags = "traffic" }
+[generate.fields]
+tenant = 3
+name = "traffic-riverside-{n}"
+external_id = "TC-{n}"
+isGateway = false
+deviceTypeVersion = 504
+groups = [725]
+gateways = [1305]
+tags = "traffic"
+metadata = [
+  '{"location":{"latitude":43.5159,"longitude":16.4660}}',
+  '{"location":{"latitude":43.5177,"longitude":16.4735}}',
+  '{"location":{"latitude":43.5156,"longitude":16.4684}}',
+  '{"location":{"latitude":43.5188,"longitude":16.4736}}',
+  '{"location":{"latitude":43.5207,"longitude":16.4734}}',
+  '{"location":{"latitude":43.5169,"longitude":16.4680}}',
+  '{"location":{"latitude":43.5175,"longitude":16.4736}}',
+  '{"location":{"latitude":43.5217,"longitude":16.4648}}',
+]
 
 [[generate]]
 model = "Device"
@@ -340,7 +451,25 @@ fields = { tenant = 3, name = "parking-university-{n}", external_id = "PK-{n}", 
 [[generate]]
 model = "Device"
 count = 8
-fields = { tenant = 3, name = "air-university-{n}", external_id = "AQ-{n}", isGateway = false, deviceTypeVersion = 501, groups = [733, 782], gateways = [1302], tags = "air" }
+[generate.fields]
+tenant = 3
+name = "air-university-{n}"
+external_id = "AQ-{n}"
+isGateway = false
+deviceTypeVersion = 501
+groups = [733, 782]
+gateways = [1302]
+tags = "air"
+metadata = [
+  '{"location":{"latitude":43.5092,"longitude":16.4668}}',
+  '{"location":{"latitude":43.5096,"longitude":16.4698}}',
+  '{"location":{"latitude":43.5121,"longitude":16.4672}}',
+  '{"location":{"latitude":43.5080,"longitude":16.4690}}',
+  '{"location":{"latitude":43.5106,"longitude":16.4708}}',
+  '{"location":{"latitude":43.5147,"longitude":16.4723}}',
+  '{"location":{"latitude":43.5116,"longitude":16.4714}}',
+  '{"location":{"latitude":43.5127,"longitude":16.4646}}',
+]
 
 [[generate]]
 model = "Device"
@@ -350,7 +479,23 @@ fields = { tenant = 3, name = "bin-university-{n}", external_id = "SB-{n}", isGa
 [[generate]]
 model = "Device"
 count = 6
-fields = { tenant = 3, name = "traffic-university-{n}", external_id = "TC-{n}", isGateway = false, deviceTypeVersion = 504, groups = [735], gateways = [1305], tags = "traffic" }
+[generate.fields]
+tenant = 3
+name = "traffic-university-{n}"
+external_id = "TC-{n}"
+isGateway = false
+deviceTypeVersion = 504
+groups = [735]
+gateways = [1305]
+tags = "traffic"
+metadata = [
+  '{"location":{"latitude":43.5143,"longitude":16.4734}}',
+  '{"location":{"latitude":43.5141,"longitude":16.4736}}',
+  '{"location":{"latitude":43.5107,"longitude":16.4688}}',
+  '{"location":{"latitude":43.5087,"longitude":16.4716}}',
+  '{"location":{"latitude":43.5084,"longitude":16.4648}}',
+  '{"location":{"latitude":43.5095,"longitude":16.4659}}',
+]
 
 [[generate]]
 model = "Device"
@@ -365,7 +510,25 @@ fields = { tenant = 3, name = "parking-airport-{n}", external_id = "PK-{n}", isG
 [[generate]]
 model = "Device"
 count = 8
-fields = { tenant = 3, name = "air-airport-{n}", external_id = "AQ-{n}", isGateway = false, deviceTypeVersion = 501, groups = [743, 782], gateways = [1302], tags = "air" }
+[generate.fields]
+tenant = 3
+name = "air-airport-{n}"
+external_id = "AQ-{n}"
+isGateway = false
+deviceTypeVersion = 501
+groups = [743, 782]
+gateways = [1302]
+tags = "air"
+metadata = [
+  '{"location":{"latitude":43.5378,"longitude":16.2926}}',
+  '{"location":{"latitude":43.5354,"longitude":16.2938}}',
+  '{"location":{"latitude":43.5361,"longitude":16.2964}}',
+  '{"location":{"latitude":43.5356,"longitude":16.3025}}',
+  '{"location":{"latitude":43.5397,"longitude":16.2938}}',
+  '{"location":{"latitude":43.5372,"longitude":16.2962}}',
+  '{"location":{"latitude":43.5379,"longitude":16.2935}}',
+  '{"location":{"latitude":43.5413,"longitude":16.3039}}',
+]
 
 [[generate]]
 model = "Device"
@@ -375,7 +538,23 @@ fields = { tenant = 3, name = "bin-airport-{n}", external_id = "SB-{n}", isGatew
 [[generate]]
 model = "Device"
 count = 6
-fields = { tenant = 3, name = "traffic-airport-{n}", external_id = "TC-{n}", isGateway = false, deviceTypeVersion = 504, groups = [745], gateways = [1305], tags = "traffic" }
+[generate.fields]
+tenant = 3
+name = "traffic-airport-{n}"
+external_id = "TC-{n}"
+isGateway = false
+deviceTypeVersion = 504
+groups = [745]
+gateways = [1305]
+tags = "traffic"
+metadata = [
+  '{"location":{"latitude":43.5387,"longitude":16.2978}}',
+  '{"location":{"latitude":43.5360,"longitude":16.2932}}',
+  '{"location":{"latitude":43.5378,"longitude":16.2952}}',
+  '{"location":{"latitude":43.5412,"longitude":16.2939}}',
+  '{"location":{"latitude":43.5356,"longitude":16.3034}}',
+  '{"location":{"latitude":43.5391,"longitude":16.2938}}',
+]
 
 [[generate]]
 model = "Device"
@@ -390,7 +569,29 @@ fields = { tenant = 3, name = "parking-industry-{n}", external_id = "PK-{n}", is
 [[generate]]
 model = "Device"
 count = 12
-fields = { tenant = 3, name = "air-industry-{n}", external_id = "AQ-{n}", isGateway = false, deviceTypeVersion = 501, groups = [753, 782], gateways = [1302], tags = "air" }
+[generate.fields]
+tenant = 3
+name = "air-industry-{n}"
+external_id = "AQ-{n}"
+isGateway = false
+deviceTypeVersion = 501
+groups = [753, 782]
+gateways = [1302]
+tags = "air"
+metadata = [
+  '{"location":{"latitude":43.5333,"longitude":16.4773}}',
+  '{"location":{"latitude":43.5332,"longitude":16.4887}}',
+  '{"location":{"latitude":43.5355,"longitude":16.4854}}',
+  '{"location":{"latitude":43.5313,"longitude":16.4814}}',
+  '{"location":{"latitude":43.5307,"longitude":16.4863}}',
+  '{"location":{"latitude":43.5332,"longitude":16.4863}}',
+  '{"location":{"latitude":43.5318,"longitude":16.4797}}',
+  '{"location":{"latitude":43.5352,"longitude":16.4888}}',
+  '{"location":{"latitude":43.5355,"longitude":16.4867}}',
+  '{"location":{"latitude":43.5352,"longitude":16.4859}}',
+  '{"location":{"latitude":43.5311,"longitude":16.4832}}',
+  '{"location":{"latitude":43.5320,"longitude":16.4773}}',
+]
 
 [[generate]]
 model = "Device"
@@ -400,7 +601,25 @@ fields = { tenant = 3, name = "bin-industry-{n}", external_id = "SB-{n}", isGate
 [[generate]]
 model = "Device"
 count = 8
-fields = { tenant = 3, name = "traffic-industry-{n}", external_id = "TC-{n}", isGateway = false, deviceTypeVersion = 504, groups = [755], gateways = [1305], tags = "traffic" }
+[generate.fields]
+tenant = 3
+name = "traffic-industry-{n}"
+external_id = "TC-{n}"
+isGateway = false
+deviceTypeVersion = 504
+groups = [755]
+gateways = [1305]
+tags = "traffic"
+metadata = [
+  '{"location":{"latitude":43.5297,"longitude":16.4804}}',
+  '{"location":{"latitude":43.5313,"longitude":16.4853}}',
+  '{"location":{"latitude":43.5362,"longitude":16.4824}}',
+  '{"location":{"latitude":43.5361,"longitude":16.4889}}',
+  '{"location":{"latitude":43.5362,"longitude":16.4814}}',
+  '{"location":{"latitude":43.5310,"longitude":16.4797}}',
+  '{"location":{"latitude":43.5309,"longitude":16.4795}}',
+  '{"location":{"latitude":43.5339,"longitude":16.4878}}',
+]
 
 [[generate]]
 model = "Device"

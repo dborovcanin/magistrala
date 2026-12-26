@@ -29,7 +29,7 @@ import { NavLink, useLocation } from "react-router";
 import * as atom from "./api/atom";
 import { type Need, To, useApp, useTo } from "./lib/app";
 import { NewWorkspace, useMayCreateWorkspace } from "./screens/start";
-import { Button, Dialog, Field, Menu, Problem, useToast } from "./ui/kit";
+import { Alone, Button, Dialog, Field, Menu, Problem, useToast } from "./ui/kit";
 import { Trail, Waiting } from "./ui/screen";
 
 /** `at`: the first part of the address of every screen that belongs to it. */
@@ -219,7 +219,9 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
         </header>
         <div className="main">
           <Trail value={trail}>
-            <Suspense fallback={<Waiting />}>{children}</Suspense>
+            <Alone key={path}>
+              <Suspense fallback={<Waiting />}>{children}</Suspense>
+            </Alone>
           </Trail>
         </div>
       </div>

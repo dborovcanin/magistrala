@@ -63,6 +63,8 @@ All are in `src/ui`, but for the menu and the bar, in `src/shell.tsx`.
 - **Chart**: one measurement for each chart, a line for each device, at most
   eight. Never two scales. Filled down to the line of zero it is an area chart.
   The same data is always there as a table.
+- **Map**: points, darker for more, with what they say beside them where there
+  is room. The pictures below them are OpenStreetMap's.
 - **Switch**: shows what the device says, not what was asked of it. Until it
   answers, that is said, and so is it when no answer comes.
 - **Canvas**: the charts of a dashboard on twelve columns. In edit mode they are

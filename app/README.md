@@ -23,7 +23,7 @@ Everyone has the password `atom-development`. There are five workspaces:
 | Riverside Water | sharing: customers, field crews and a site manager; some 340 devices |
 | Northwind Energy | two substations and a bakery; some 210 devices |
 | Green Valley Farm | devices that take commands; some 170 of them, and the dashboard "Pumps" with switches for them |
-| Adria Smart City | size: 2,400 devices, 160 people, 70 channels, and one channel with 1,200 devices |
+| Adria Smart City | size: 2,400 devices, 160 people, 70 channels, and one channel with 1,200 devices; the dashboard "City map" |
 | Empty workspace | what a new customer sees |
 
 The people of Riverside Water, one for each way to have access:
@@ -79,6 +79,13 @@ it did. To develop with real ones, point the UI at a running Magistrala:
 cd app/ui && npm install
 MAGISTRALA_URL=http://localhost npm run dev   # http://127.0.0.1:5173
 ```
+
+A device is on the map where its extra data has a `location`, which is filled in
+on its page, or where it says itself that it is, by the measurements `latitude`
+and `longitude`. The pictures of the map come from tile.openstreetmap.org, which
+is run by volunteers and [not for heavy use](https://operations.osmfoundation.org/policies/tiles/).
+To take them from another server, change its address in `ui/src/ui/map.tsx` and
+in `ui/nginx.conf`.
 
 After a change:
 

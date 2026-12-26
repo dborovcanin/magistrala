@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import {
   type ButtonHTMLAttributes,
+  Component,
   createContext,
   type ReactNode,
   use,
@@ -165,6 +166,18 @@ export function Problem({
       )}
     </div>
   );
+}
+
+/** What fails in here, such as code that can't be loaded, fails alone. */
+export class Alone extends Component<{ children: ReactNode }, { error?: unknown }> {
+  state: { error?: unknown } = {};
+  static getDerivedStateFromError(error: unknown) {
+    return { error };
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return <Problem error={this.state.error} again={() => location.reload()} act="Load the page again" />;
+  }
 }
 
 export function Empty({ title, tight, children }: { title: string; tight?: boolean; children?: ReactNode }) {

@@ -6,15 +6,17 @@
 import { type ReactNode, useState } from "react";
 import type { Model } from "../api/atom";
 import { useGo } from "../lib/app";
+import { readPlace } from "../lib/places";
 import { Button, Field, Problem } from "./kit";
 import { type Kind, type Option, Picker } from "./picker";
+import { PlaceInput } from "./place";
 
 export type Values = Record<string, unknown>;
 
 export interface FormField {
   name: string;
   label: string;
-  kind?: "text" | "long" | "json" | "yes" | "one" | "number" | Kind;
+  kind?: "text" | "long" | "json" | "yes" | "one" | "number" | "place" | Kind;
   options?: [value: string, text: string][];
   hint?: ReactNode;
   required?: boolean;
@@ -37,7 +39,7 @@ function typed(field: FormField, value: unknown): unknown {
 }
 
 const isPicker = (f: FormField): f is FormField & { kind: Kind } =>
-  !["text", "long", "json", "yes", "one", "number", undefined].includes(f.kind);
+  !["text", "long", "json", "yes", "one", "number", "place", undefined].includes(f.kind);
 
 function sent(field: FormField, value: unknown): unknown {
   if (isPicker(field)) return (value as Option | null)?.id ?? null;
@@ -59,6 +61,8 @@ function wrong(field: FormField, value: unknown): string | undefined {
     }
   }
   if (field.kind === "number" && !Number.isFinite(Number(value))) return "This is not a number";
+  if (field.kind === "place" && !readPlace(String(value)))
+    return "Write latitude and longitude, such as 43.5081, 16.4402";
   if (field.most && String(value).length > field.most) return `At most ${field.most} characters`;
   return field.check?.(value);
 }
@@ -145,7 +149,8 @@ export function RecordForm({
         return (
           <Field
             key={f.name}
-            name={f.name}
+            // A place is no field of its own: it is kept in the metadata.
+            name={f.kind === "place" ? undefined : f.name}
             label={f.required ? f.label : `${f.label} (optional)`}
             hint={f.hint}
             wrong={tried ? problems[f.name] : undefined}
@@ -177,6 +182,7 @@ export function RecordForm({
                     ))}
                   </select>
                 );
+              if (f.kind === "place") return <PlaceInput {...props} value={String(value)} onChange={set} />;
               if (f.kind === "long") return <textarea {...text} className="input" rows={3} />;
               if (f.kind === "json")
                 return <textarea {...text} className="input code" rows={6} spellCheck={false} />;

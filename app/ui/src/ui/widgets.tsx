@@ -3,7 +3,16 @@
 
 // The charts of a dashboard, and choosing them.
 
-import { ChartArea, ChartColumn, ChartLine, CircleGauge, Hash, Table2, ToggleRight } from "lucide-react";
+import {
+  ChartArea,
+  ChartColumn,
+  ChartLine,
+  CircleGauge,
+  Hash,
+  MapPinned,
+  Table2,
+  ToggleRight,
+} from "lucide-react";
 import { memo, useId, useMemo, useState } from "react";
 import type * as atom from "../api/atom";
 import * as msg from "../api/messages";
@@ -20,10 +29,13 @@ import {
   useFull,
   useMessages,
 } from "../lib/messages";
+import { moving, type Place, placeOf, writtenPlace } from "../lib/places";
 import { roundUp, type Widget, type WidgetKind } from "../lib/widgets";
 import { Chart, figure, said } from "./chart";
 import { Ago, Button, Dialog, Empty, Field } from "./kit";
+import type { Pin } from "./map";
 import { Picker } from "./picker";
+import { MapView } from "./place";
 import { Toggle } from "./toggle";
 
 export const KINDS: Record<WidgetKind, { name: string; about: string; icon: typeof Hash }> = {
@@ -33,6 +45,7 @@ export const KINDS: Record<WidgetKind, { name: string; about: string; icon: type
   value: { name: "Value", about: "One number, the latest", icon: Hash },
   gauge: { name: "Gauge", about: "The latest, on a scale", icon: CircleGauge },
   table: { name: "Table", about: "The latest of everything", icon: Table2 },
+  map: { name: "Map", about: "Where the devices are", icon: MapPinned },
   switch: { name: "Switch", about: "Turns something on or off", icon: ToggleRight },
 };
 
@@ -92,12 +105,10 @@ export const WidgetView = memo(function WidgetView({
   const asked = device ? { id: device.id, serial: device.external_id } : about(w.device);
   const recent = useMessages(channel?.id, span, now, asked);
   const range = useMemo(() => rangeOf(span, now), [span, now]);
-  const all = useMemo(() => {
+  const { every, all } = useMemo(() => {
     const mine = [w.device, device?.id, device?.external_id];
-    return msg
-      .lines(recent.data?.messages ?? [])
-      .filter(l => !w.device || mine.includes(l.device))
-      .filter(l => !w.measurement || nameOfLine(l) === w.measurement);
+    const every = msg.lines(recent.data?.messages ?? []).filter(l => !w.device || mine.includes(l.device));
+    return { every, all: every.filter(l => !w.measurement || nameOfLine(l) === w.measurement) };
   }, [recent.data, w.measurement, w.device, device]);
   const overTime = w.type === "line" || w.type === "area";
   const cut = (recent.data?.total ?? 0) > (recent.data?.messages.length ?? 0);
@@ -123,6 +134,48 @@ export const WidgetView = memo(function WidgetView({
     (a, b) => (a && a.last[0] >= b.last[0] ? a : b),
     undefined,
   );
+
+  const { pins, scale } = useMemo(() => {
+    if (w.type !== "map") return { pins: [] };
+    const places = moving(every.map(l => ({ device: l.device, name: nameOfLine(l), points: l.points })));
+    const newestOf = new Map<string, { line: msg.Line; last: msg.Point }>();
+    for (const line of all) {
+      const last = line.points.at(-1);
+      if (last && last[0] >= (newestOf.get(line.device)?.last[0] ?? 0))
+        newestOf.set(line.device, { line, last });
+    }
+    // Those in one place, as in one building, are one point on the map.
+    const spots = new Map<string, { at: Place; those: { line: msg.Line; last: msg.Point }[] }>();
+    for (const [who, one] of newestOf) {
+      const at = places.get(who) ?? placeOf(devices(who)?.metadata);
+      if (!at) continue;
+      const spot = spots.get(writtenPlace(at)) ?? { at, those: [] };
+      spot.those.push(one);
+      spots.set(writtenPlace(at), spot);
+    }
+    const shown = [...spots.values()];
+    const values = shown.flatMap(s => s.those.map(one => one.last[1]));
+    const [least, most] = [Math.min(...values), Math.max(...values)];
+    const amounts = Boolean(w.measurement) && units.size === 1 && !all[0]?.onoff && most > least;
+    const inUnit = (v: number) => `${said(v)} ${unit ?? ""}`.trim();
+    return {
+      scale: amounts ? ([said(least), inUnit(most)] as [string, string]) : undefined,
+      pins: shown.map(({ at, those }): Pin => {
+        const top = those.reduce((a, b) => (b.last[1] > a.last[1] ? b : a));
+        const more = those.length > 1 ? ` (+${those.length - 1})` : "";
+        return {
+          key: those.map(one => one.line.device).join("\n"),
+          at,
+          name: those.map(one => nameOf(devices(one.line.device), one.line.device)).join(", "),
+          says: w.measurement && `${top.line.onoff ? said(top.last[1], true) : inUnit(top.last[1])}${more}`,
+          off: Boolean(w.measurement && top.line.onoff && !top.last[1]),
+          part: amounts ? (top.last[1] - least) / (most - least) : undefined,
+        };
+      }),
+    };
+  }, [every, all, devices, w.type, w.measurement, unit, units.size]);
+  const located = pins.reduce((n, p) => n + p.key.split("\n").length, 0);
+  const nowhere = w.type === "map" ? new Set(all.map(l => l.device)).size - located : 0;
 
   const inside = () => {
     if (!channel) return <Empty tight title="Its channel isn't there, or isn't shared with you." />;
@@ -200,6 +253,40 @@ export const WidgetView = memo(function WidgetView({
         const max = w.max ?? (newest.line.unit === "%" ? 100 : roundUp(Math.max(...values)));
         return <Arc title={title} value={newest.last[1]} min={min} max={max} unit={newest.line.unit} />;
       }
+      case "map":
+        if (!pins.length)
+          return (
+            <Empty tight title="None of its devices says where it is.">
+              <p>Put it under “Location”, where a device is edited.</p>
+            </Empty>
+          );
+        return (
+          <MapView
+            label={title}
+            pins={pins}
+            scale={scale}
+            about={key =>
+              key.split("\n").map(who => {
+                const it = devices(who);
+                return (
+                  <div key={who}>
+                    <b>{it ? <To to={`/device/${it.id}`}>{it.name}</To> : nameOf(it, who)}</b>
+                    {latest
+                      .filter(l => l.line.device === who)
+                      .map(({ line, last }) => (
+                        <div key={line.key}>
+                          {label(nameOfLine(line))}: {said(last[1], line.onoff)} {line.unit}{" "}
+                          <span className="soft">
+                            <Ago at={last[0]} />
+                          </span>
+                        </div>
+                      ))}
+                  </div>
+                );
+              })
+            }
+          />
+        );
       case "table":
         return (
           <div className="table">
@@ -255,6 +342,7 @@ export const WidgetView = memo(function WidgetView({
       {channel && (
         <p className="soft from cut">
           {all.length > room && `${room} of ${all.length} shown, `}
+          {nowhere > 0 && pins.length > 0 && `${nowhere} without a location, `}
           {(w.type === "gauge" || w.type === "switch") && newest && `${name(newest.line.device)}, `}
           <To to={`/channel/${channel.id}`}>{channel.name}</To>
           {recent.data?.sample && ", sample data"}
@@ -297,6 +385,7 @@ function Arc(p: { title: string; value: number; min: number; max: number; unit?:
 const HINTS: Partial<Record<WidgetKind, string>> = {
   line: "Choose one, so that all lines are on the same scale.",
   area: "Choose one, so that all are on the same scale.",
+  map: "Written beside each device.",
   switch: "What is turned on or off, as the device names it.",
 };
 
