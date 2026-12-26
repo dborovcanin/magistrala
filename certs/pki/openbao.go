@@ -20,7 +20,6 @@ import (
 
 	"github.com/absmach/magistrala/certs"
 	"github.com/absmach/magistrala/pkg/errors"
-	"github.com/mitchellh/mapstructure"
 	"github.com/openbao/openbao/api/v2"
 	"golang.org/x/crypto/ocsp"
 )
@@ -420,68 +419,6 @@ func (agent *openbaoPKIAgent) Revoke(serialNumber string) error {
 		return err
 	}
 	return nil
-}
-
-func (agent *openbaoPKIAgent) ListCerts(pm certs.PageMetadata) (certs.CertificatePage, error) {
-	err := agent.LoginAndRenew()
-	if err != nil {
-		return certs.CertificatePage{}, err
-	}
-
-	secret, err := agent.client.Logical().List(agent.certsURL)
-	if err != nil {
-		return certs.CertificatePage{}, err
-	}
-
-	certPage := certs.CertificatePage{
-		Certificates: []certs.Certificate{},
-		PageMetadata: pm,
-	}
-
-	if secret == nil || secret.Data == nil {
-		return certPage, nil
-	}
-
-	keysInterface, ok := secret.Data["keys"]
-	if !ok {
-		return certPage, nil
-	}
-
-	var serialNumbers []string
-	if err := mapstructure.Decode(keysInterface, &serialNumbers); err != nil {
-		return certPage, fmt.Errorf("failed to decode certificate serial numbers: %w", err)
-	}
-
-	var allCerts []certs.Certificate
-	for _, serialNumber := range serialNumbers {
-		cert, err := agent.View(serialNumber)
-		if err != nil {
-			agent.logger.Warn("failed to retrieve certificate details", "serial", serialNumber, "error", err)
-			continue
-		}
-
-		allCerts = append(allCerts, cert)
-	}
-
-	certPage.Total = uint64(len(allCerts))
-
-	start := pm.Offset
-	end := pm.Offset + pm.Limit
-	if pm.Limit == 0 {
-		end = uint64(len(allCerts))
-	}
-	if start >= uint64(len(allCerts)) {
-		return certPage, nil
-	}
-	if end > uint64(len(allCerts)) {
-		end = uint64(len(allCerts))
-	}
-
-	for i := start; i < end; i++ {
-		certPage.Certificates = append(certPage.Certificates, allCerts[i])
-	}
-
-	return certPage, nil
 }
 
 func (agent *openbaoPKIAgent) LoginAndRenew() error {

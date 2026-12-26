@@ -288,66 +288,6 @@ func (_c *Agent_Issue_Call) RunAndReturn(run func(ttl string, ipAddrs []string, 
 	return _c
 }
 
-// ListCerts provides a mock function for the type Agent
-func (_mock *Agent) ListCerts(pm certs.PageMetadata) (certs.CertificatePage, error) {
-	ret := _mock.Called(pm)
-
-	if len(ret) == 0 {
-		panic("no return value specified for ListCerts")
-	}
-
-	var r0 certs.CertificatePage
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(certs.PageMetadata) (certs.CertificatePage, error)); ok {
-		return returnFunc(pm)
-	}
-	if returnFunc, ok := ret.Get(0).(func(certs.PageMetadata) certs.CertificatePage); ok {
-		r0 = returnFunc(pm)
-	} else {
-		r0 = ret.Get(0).(certs.CertificatePage)
-	}
-	if returnFunc, ok := ret.Get(1).(func(certs.PageMetadata) error); ok {
-		r1 = returnFunc(pm)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// Agent_ListCerts_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListCerts'
-type Agent_ListCerts_Call struct {
-	*mock.Call
-}
-
-// ListCerts is a helper method to define mock.On call
-//   - pm certs.PageMetadata
-func (_e *Agent_Expecter) ListCerts(pm any) *Agent_ListCerts_Call {
-	return &Agent_ListCerts_Call{Call: _e.mock.On("ListCerts", pm)}
-}
-
-func (_c *Agent_ListCerts_Call) Run(run func(pm certs.PageMetadata)) *Agent_ListCerts_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 certs.PageMetadata
-		if args[0] != nil {
-			arg0 = args[0].(certs.PageMetadata)
-		}
-		run(
-			arg0,
-		)
-	})
-	return _c
-}
-
-func (_c *Agent_ListCerts_Call) Return(certificatePage certs.CertificatePage, err error) *Agent_ListCerts_Call {
-	_c.Call.Return(certificatePage, err)
-	return _c
-}
-
-func (_c *Agent_ListCerts_Call) RunAndReturn(run func(pm certs.PageMetadata) (certs.CertificatePage, error)) *Agent_ListCerts_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // OCSP provides a mock function for the type Agent
 func (_mock *Agent) OCSP(serialNumber string, ocspRequestDER []byte) ([]byte, error) {
 	ret := _mock.Called(serialNumber, ocspRequestDER)

@@ -84,6 +84,10 @@ type PageMetadata struct {
 	Offset   uint64 `json:"offset,omitempty"`
 	Limit    uint64 `json:"limit,omitempty"`
 	EntityID string `json:"entity_id,omitempty"`
+
+	// EntityIDs are the entities whose certificates are listed. Authorization
+	// sets them, and without any there is nothing to list.
+	EntityIDs []string `json:"-"`
 }
 
 type CSRMetadata struct {
@@ -173,6 +177,11 @@ type Repository interface {
 
 	// ListCertsByEntityID lists all certificate serial numbers for a given entity ID.
 	ListCertsByEntityID(ctx context.Context, entityID string) ([]string, error)
+
+	// ListCerts lists the certificates of the given entities, newest first, with
+	// only their serial number and entity ID. It also counts them all. No limit
+	// means all of them.
+	ListCerts(ctx context.Context, entityIDs []string, offset, limit uint64) ([]Certificate, uint64, error)
 
 	// RemoveCertEntityMapping removes the mapping between certificate and entity ID.
 	RemoveCertEntityMapping(ctx context.Context, serialNumber string) error

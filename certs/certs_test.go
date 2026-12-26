@@ -146,68 +146,50 @@ func TestRevokeBySerial(t *testing.T) {
 }
 
 func TestRenewCert(t *testing.T) {
-	agent := new(mocks.Agent)
-	repo := new(mocks.Repository)
-	svc, err := certs.NewService(context.Background(), agent, repo)
-	require.NoError(t, err)
-
 	newCert := certs.Certificate{
-		SerialNumber: serialNumber,
-		EntityID:     entityID,
+		SerialNumber: "new-serial",
 		Certificate:  []byte(testCertPEM),
 		ExpiryTime:   time.Now().Add(30 * 24 * time.Hour),
 	}
 
 	testCases := []struct {
-		desc        string
-		serial      string
-		viewErr     error
-		renewErr    error
-		newCert     certs.Certificate
-		revoked     bool
-		expectedErr error
+		desc      string
+		revoked   bool
+		viewErr   error
+		entityErr error
+		renewErr  error
+		saveErr   error
+		err       error
 	}{
-		{
-			desc:        "renew cert successfully",
-			serial:      serialNumber,
-			newCert:     newCert,
-			expectedErr: nil,
-		},
-		{
-			desc:        "failed agent renew",
-			serial:      serialNumber,
-			renewErr:    certs.ErrUpdateEntity,
-			newCert:     certs.Certificate{},
-			expectedErr: certs.ErrUpdateEntity,
-		},
-		{
-			desc:        "failed agent view",
-			serial:      serialNumber,
-			viewErr:     certs.ErrViewEntity,
-			newCert:     certs.Certificate{},
-			expectedErr: certs.ErrViewEntity,
-		},
-		{
-			desc:        "revoked certificate cannot be renewed",
-			serial:      serialNumber,
-			newCert:     certs.Certificate{},
-			revoked:     true,
-			expectedErr: certs.ErrCertRevoked,
-		},
+		{desc: "renew cert successfully"},
+		{desc: "failed agent view", viewErr: errors.New("agent error"), err: certs.ErrViewEntity},
+		{desc: "revoked certificate cannot be renewed", revoked: true, err: certs.ErrCertRevoked},
+		{desc: "certificate of no entity", entityErr: certs.ErrNotFound, err: certs.ErrNotFound},
+		{desc: "failed agent renew", renewErr: errors.New("agent error"), err: certs.ErrUpdateEntity},
+		{desc: "failed to save the entity", saveErr: errors.New("repo error"), err: certs.ErrUpdateEntity},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.desc, func(t *testing.T) {
-			agentCall := agent.On("Renew", mock.Anything, certValidityPeriod.String()).Return(tc.newCert, tc.renewErr)
-			agentCall1 := agent.On("View", tc.serial).Return(certs.Certificate{Certificate: []byte(testCertPEM), Revoked: tc.revoked}, tc.viewErr)
+			agent, repo := new(mocks.Agent), new(mocks.Repository)
+			svc, err := certs.NewService(context.Background(), agent, repo)
+			require.NoError(t, err)
+			agent.On("View", serialNumber).Return(certs.Certificate{Certificate: []byte(testCertPEM), Revoked: tc.revoked}, tc.viewErr)
+			agent.On("Renew", mock.Anything, certValidityPeriod.String()).Return(newCert, tc.renewErr)
+			repo.On("GetEntityIDBySerial", mock.Anything, serialNumber).Return(entityID, tc.entityErr)
+			repo.On("SaveCertEntityMapping", mock.Anything, newCert.SerialNumber, entityID).Return(tc.saveErr)
 
-			renewedCert, err := svc.RenewCert(context.Background(), testSession, tc.serial)
-			require.True(t, errors.Contains(err, tc.expectedErr), "expected error %v, got %v", tc.expectedErr, err)
-			if tc.expectedErr == nil {
-				require.Equal(t, tc.newCert, renewedCert)
+			renewed, err := svc.RenewCert(context.Background(), testSession, serialNumber)
+			require.True(t, errors.Contains(err, tc.err), "expected error %v, got %v", tc.err, err)
+			if tc.err == nil {
+				want := newCert
+				want.EntityID = entityID
+				require.Equal(t, want, renewed)
+				repo.AssertCalled(t, "SaveCertEntityMapping", mock.Anything, newCert.SerialNumber, entityID)
 			}
-			agentCall1.Unset()
-			agentCall.Unset()
+			if tc.entityErr != nil || tc.revoked {
+				agent.AssertNotCalled(t, "Renew", mock.Anything, mock.Anything)
+			}
 		})
 	}
 }
@@ -258,112 +240,47 @@ func TestGetEntityID(t *testing.T) {
 }
 
 func TestListCerts(t *testing.T) {
-	agent := new(mocks.Agent)
-	repo := new(mocks.Repository)
-	svc, err := certs.NewService(context.Background(), agent, repo)
-	require.NoError(t, err)
-
-	pageMetadata := certs.PageMetadata{Limit: 10, Offset: 0}
-	pageMetadataWithEntity := certs.PageMetadata{Limit: 10, Offset: 0, EntityID: "entity-123"}
-
-	expectedCertPage := certs.CertificatePage{
-		Certificates: []certs.Certificate{
-			{SerialNumber: "123"},
-			{SerialNumber: "456"},
-		},
-		PageMetadata: pageMetadata,
-	}
+	const entity = "entity-123"
+	pm := certs.PageMetadata{Limit: 10, Offset: 1, EntityIDs: []string{entity, "entity-456"}}
+	saved := []certs.Certificate{{SerialNumber: "123", EntityID: entity}, {SerialNumber: "456", EntityID: "entity-456"}}
 
 	testCases := []struct {
-		desc           string
-		pm             certs.PageMetadata
-		certPage       certs.CertificatePage
-		serialNumbers  []string
-		agentErr       error
-		repoErr        error
-		expectedResult certs.CertificatePage
-		err            error
+		desc    string
+		pm      certs.PageMetadata
+		repoErr error
+		viewErr error
+		serials []string
+		total   uint64
+		err     error
 	}{
-		{
-			desc:           "list certs successfully without entity filter",
-			pm:             pageMetadata,
-			certPage:       expectedCertPage,
-			expectedResult: expectedCertPage,
-			err:            nil,
-		},
-		{
-			desc:          "list certs successfully with entity filter",
-			pm:            pageMetadataWithEntity,
-			serialNumbers: []string{"123", "456"},
-			expectedResult: certs.CertificatePage{
-				Certificates: []certs.Certificate{
-					{SerialNumber: "123", EntityID: "entity-123"},
-					{SerialNumber: "456", EntityID: "entity-123"},
-				},
-				PageMetadata: certs.PageMetadata{
-					Limit:    10,
-					Offset:   0,
-					EntityID: "entity-123",
-					Total:    2, // Set the total count
-				},
-			},
-			err: nil,
-		},
-		{
-			desc:     "error listing certs from agent",
-			pm:       pageMetadata,
-			certPage: certs.CertificatePage{},
-			agentErr: errors.New("agent error"),
-			err:      certs.ErrViewEntity,
-		},
-		{
-			desc:    "error listing certs by entity from repo",
-			pm:      pageMetadataWithEntity,
-			repoErr: errors.New("repo error"),
-			err:     certs.ErrViewEntity,
-		},
+		{desc: "certificates of the entities", pm: pm, serials: []string{"123", "456"}, total: 3},
+		{desc: "one that the PKI does not show", pm: pm, viewErr: errors.New("gone"), serials: []string{"456"}, total: 3},
+		{desc: "no entities", pm: certs.PageMetadata{Limit: 10}, serials: []string{}},
+		{desc: "entity that nobody authorized", pm: certs.PageMetadata{Limit: 10, EntityID: entity}, serials: []string{}},
+		{desc: "repository error", pm: pm, repoErr: errors.New("repo error"), err: certs.ErrViewEntity},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.desc, func(t *testing.T) {
-			var agentCall, repoCall *mock.Call
-			var agentViewCalls []*mock.Call
+			agent, repo := new(mocks.Agent), new(mocks.Repository)
+			svc, err := certs.NewService(context.Background(), agent, repo)
+			require.NoError(t, err)
+			repo.On("ListCerts", mock.Anything, tc.pm.EntityIDs, tc.pm.Offset, tc.pm.Limit).Return(saved, uint64(3), tc.repoErr)
+			agent.On("View", "123").Return(certs.Certificate{SerialNumber: "123"}, tc.viewErr)
+			agent.On("View", "456").Return(certs.Certificate{SerialNumber: "456"}, nil)
 
-			if tc.pm.EntityID != "" {
-				repoCall = repo.On("ListCertsByEntityID", mock.Anything, tc.pm.EntityID).Return(tc.serialNumbers, tc.repoErr)
-				if tc.repoErr == nil && len(tc.serialNumbers) > 0 {
-					for _, serial := range tc.serialNumbers {
-						viewCall := agent.On("View", serial).Return(certs.Certificate{SerialNumber: serial}, nil)
-						agentViewCalls = append(agentViewCalls, viewCall)
-					}
-				}
-			} else {
-				agentCall = agent.On("ListCerts", tc.pm).Return(tc.certPage, tc.agentErr)
-				if tc.agentErr == nil {
-					for _, cert := range tc.certPage.Certificates {
-						repo.On("GetEntityIDBySerial", mock.Anything, cert.SerialNumber).Return("", errors.New("not found"))
-					}
-				}
-			}
-
-			certPage, err := svc.ListCerts(context.Background(), testSession, tc.pm)
+			page, err := svc.ListCerts(context.Background(), testSession, tc.pm)
+			require.True(t, errors.Contains(err, tc.err), "expected error %v, got %v", tc.err, err)
 			if tc.err != nil {
-				require.True(t, errors.Contains(err, tc.err), "expected error %v, got %v", tc.err, err)
-			} else {
-				require.NoError(t, err)
-				require.Equal(t, tc.expectedResult.Total, certPage.Total)
-				require.Len(t, certPage.Certificates, len(tc.expectedResult.Certificates))
+				return
 			}
-
-			if agentCall != nil {
-				agentCall.Unset()
+			serials := []string{}
+			for _, cert := range page.Certificates {
+				serials = append(serials, cert.SerialNumber)
+				require.NotEmpty(t, cert.EntityID)
 			}
-			if repoCall != nil {
-				repoCall.Unset()
-			}
-			for _, viewCall := range agentViewCalls {
-				viewCall.Unset()
-			}
+			require.Equal(t, tc.serials, serials)
+			require.Equal(t, tc.total, page.Total)
 		})
 	}
 }

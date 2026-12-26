@@ -82,55 +82,27 @@ func (s *service) IssueCert(ctx context.Context, session authn.Session, entityID
 	return cert, nil
 }
 
+// ListCerts lists the certificates of the entities in pm.EntityIDs. One that the
+// PKI cannot show is left out of the page, though it counts in the total.
 func (s *service) ListCerts(ctx context.Context, session authn.Session, pm PageMetadata) (CertificatePage, error) {
-	if pm.EntityID != "" {
-		serialNumbers, err := s.repo.ListCertsByEntityID(ctx, pm.EntityID)
-		if err != nil {
-			return CertificatePage{}, errors.Wrap(ErrViewEntity, err)
-		}
-
-		certPg := CertificatePage{
-			PageMetadata: pm,
-			Certificates: make([]Certificate, 0),
-		}
-
-		start := pm.Offset
-		end := pm.Offset + pm.Limit
-		if pm.Limit == 0 {
-			end = uint64(len(serialNumbers))
-		}
-		if start >= uint64(len(serialNumbers)) {
-			return certPg, nil
-		}
-		if end > uint64(len(serialNumbers)) {
-			end = uint64(len(serialNumbers))
-		}
-
-		for i := start; i < end; i++ {
-			cert, err := s.pki.View(serialNumbers[i])
-			if err != nil {
-				continue
-			}
-			cert.EntityID = pm.EntityID
-			certPg.Certificates = append(certPg.Certificates, cert)
-		}
-
-		certPg.Total = uint64(len(serialNumbers))
-		return certPg, nil
+	page := CertificatePage{PageMetadata: pm, Certificates: []Certificate{}}
+	if len(pm.EntityIDs) == 0 {
+		return page, nil
 	}
-
-	certPg, err := s.pki.ListCerts(pm)
+	saved, total, err := s.repo.ListCerts(ctx, pm.EntityIDs, pm.Offset, pm.Limit)
 	if err != nil {
 		return CertificatePage{}, errors.Wrap(ErrViewEntity, err)
 	}
-
-	for i, cert := range certPg.Certificates {
-		if entityID, err := s.repo.GetEntityIDBySerial(ctx, cert.SerialNumber); err == nil {
-			certPg.Certificates[i].EntityID = entityID
+	page.Total = total
+	for _, ref := range saved {
+		cert, err := s.pki.View(ref.SerialNumber)
+		if err != nil {
+			continue
 		}
+		cert.EntityID = ref.EntityID
+		page.Certificates = append(page.Certificates, cert)
 	}
-
-	return certPg, nil
+	return page, nil
 }
 
 func (s *service) RevokeBySerial(ctx context.Context, session authn.Session, serialNumber string) error {
@@ -223,8 +195,18 @@ func (s *service) RenewCert(ctx context.Context, session authn.Session, serialNu
 	if cert.Revoked {
 		return Certificate{}, ErrCertRevoked
 	}
+	entityID, err := s.repo.GetEntityIDBySerial(ctx, serialNumber)
+	if err != nil {
+		return Certificate{}, errors.Wrap(ErrViewEntity, err)
+	}
 	newCert, err := s.pki.Renew(cert, certValidityPeriod.String())
 	if err != nil {
+		return Certificate{}, errors.Wrap(ErrUpdateEntity, err)
+	}
+
+	// Without its entity, nobody could find or revoke the new certificate.
+	newCert.EntityID = entityID
+	if err := s.repo.SaveCertEntityMapping(ctx, newCert.SerialNumber, entityID); err != nil {
 		return Certificate{}, errors.Wrap(ErrUpdateEntity, err)
 	}
 

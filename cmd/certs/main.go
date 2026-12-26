@@ -24,7 +24,6 @@ import (
 	"github.com/absmach/magistrala/pkg/atom"
 	smqauthn "github.com/absmach/magistrala/pkg/authn"
 	atomauthn "github.com/absmach/magistrala/pkg/authn/atom"
-	smqauthz "github.com/absmach/magistrala/pkg/authz"
 	"github.com/absmach/magistrala/pkg/jaeger"
 	pgclient "github.com/absmach/magistrala/pkg/postgres"
 	"github.com/absmach/magistrala/pkg/prometheus"
@@ -187,9 +186,8 @@ func main() {
 		return
 	}
 	atomClient := atom.NewClient(atomCfg)
-	authn := atomauthn.NewAuthentication()
+	authn := atomauthn.New(atomCfg)
 	authnMiddleware := smqauthn.NewAuthNMiddleware(authn)
-	authz := atom.NewAuthorizationCompat(atomClient)
 	logger.Info("AuthN/AuthZ configured to use Atom")
 	httpServerConfig := mgserver.Config{Port: defSvcHTTPPort}
 	if err := env.ParseWithOptions(&httpServerConfig, env.Options{Prefix: envPrefixHTTP}); err != nil {
@@ -198,7 +196,7 @@ func main() {
 		return
 	}
 
-	svc := newService(ctx, db, dbConfig, tracer, logger, pkiAgent, authz)
+	svc := newService(ctx, db, dbConfig, tracer, logger, pkiAgent, atomClient)
 
 	grpcServerConfig := mgserver.Config{Port: defSvcGRPCPort}
 	if err := env.ParseWithOptions(&grpcServerConfig, env.Options{Prefix: envPrefixGRPC}); err != nil {
@@ -232,7 +230,7 @@ func main() {
 	}
 }
 
-func newService(ctx context.Context, db *sqlx.DB, dbConfig pgclient.Config, tracer trace.Tracer, logger *slog.Logger, pkiAgent certs.Agent, authz smqauthz.Authorization) certs.Service {
+func newService(ctx context.Context, db *sqlx.DB, dbConfig pgclient.Config, tracer trace.Tracer, logger *slog.Logger, pkiAgent certs.Agent, atomClient *atom.Client) certs.Service {
 	database := pgclient.NewDatabase(db, dbConfig, tracer)
 	repo := postgres.NewRepository(database)
 	svc, err := certs.NewService(ctx, pkiAgent, repo)
@@ -240,7 +238,7 @@ func newService(ctx context.Context, db *sqlx.DB, dbConfig pgclient.Config, trac
 		logger.Error(fmt.Sprintf("failed to create service: %s", err))
 		return nil
 	}
-	svc = middleware.AuthorizationMiddleware(authz, svc)
+	svc = middleware.AuthorizationMiddleware(atomClient, svc)
 	svc = middleware.LoggingMiddleware(svc, logger)
 	counter, latency := prometheus.MakeMetrics(svcName, "api")
 	svc = middleware.MetricsMiddleware(svc, counter, latency)

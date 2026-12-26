@@ -6,66 +6,87 @@ package middleware
 import (
 	"context"
 
-	crt "github.com/absmach/magistrala/certs"
+	"github.com/absmach/magistrala/certs"
+	"github.com/absmach/magistrala/pkg/atom"
 	"github.com/absmach/magistrala/pkg/authn"
-	"github.com/absmach/magistrala/pkg/authz"
-	"github.com/absmach/magistrala/pkg/errors"
-	svcerr "github.com/absmach/magistrala/pkg/errors/service"
-	"github.com/absmach/magistrala/pkg/policies"
 )
 
-var _ crt.Service = (*authorizationMiddleware)(nil)
+var _ certs.Service = (*authorizationMiddleware)(nil)
 
 type authorizationMiddleware struct {
-	authz authz.Authorization
-	svc   crt.Service
+	atom *atom.Client
+	svc  certs.Service
 }
 
-func AuthorizationMiddleware(authz authz.Authorization, svc crt.Service) crt.Service {
-	return &authorizationMiddleware{authz, svc}
+// AuthorizationMiddleware decides about a certificate by the device it was
+// issued to: whoever may read the device sees its certificates, and whoever may
+// manage its credentials issues, renews and revokes them.
+func AuthorizationMiddleware(client *atom.Client, svc certs.Service) certs.Service {
+	return &authorizationMiddleware{atom: client, svc: svc}
 }
 
-func (am *authorizationMiddleware) RenewCert(ctx context.Context, session authn.Session, serialNumber string) (crt.Certificate, error) {
-	if err := am.checkUserWorkspacePermission(ctx, session, policies.MembershipPermission); err != nil {
-		return crt.Certificate{}, err
+func (am *authorizationMiddleware) RenewCert(ctx context.Context, session authn.Session, serialNumber string) (certs.Certificate, error) {
+	if err := am.authorizeSerial(ctx, session, atom.ActionManageCredentials, serialNumber); err != nil {
+		return certs.Certificate{}, err
 	}
 	return am.svc.RenewCert(ctx, session, serialNumber)
 }
 
 func (am *authorizationMiddleware) RevokeBySerial(ctx context.Context, session authn.Session, serialNumber string) error {
-	if err := am.checkUserWorkspacePermission(ctx, session, policies.AdminPermission); err != nil {
+	if err := am.authorizeSerial(ctx, session, atom.ActionManageCredentials, serialNumber); err != nil {
 		return err
 	}
 	return am.svc.RevokeBySerial(ctx, session, serialNumber)
 }
 
 func (am *authorizationMiddleware) RevokeAll(ctx context.Context, session authn.Session, entityID string) error {
-	if err := am.checkUserWorkspacePermission(ctx, session, policies.AdminPermission); err != nil {
+	if err := am.authorize(ctx, session, atom.ActionManageCredentials, entityID); err != nil {
 		return err
 	}
 	return am.svc.RevokeAll(ctx, session, entityID)
 }
 
-func (am *authorizationMiddleware) IssueCert(ctx context.Context, session authn.Session, entityID, ttl string, ipAddrs []string, options crt.SubjectOptions) (crt.Certificate, error) {
-	if err := am.checkUserWorkspacePermission(ctx, session, policies.MembershipPermission); err != nil {
-		return crt.Certificate{}, err
+func (am *authorizationMiddleware) IssueCert(ctx context.Context, session authn.Session, entityID, ttl string, ipAddrs []string, options certs.SubjectOptions) (certs.Certificate, error) {
+	if err := am.authorize(ctx, session, atom.ActionManageCredentials, entityID); err != nil {
+		return certs.Certificate{}, err
 	}
 	return am.svc.IssueCert(ctx, session, entityID, ttl, ipAddrs, options)
 }
 
-func (am *authorizationMiddleware) ListCerts(ctx context.Context, session authn.Session, pm crt.PageMetadata) (crt.CertificatePage, error) {
-	if err := am.checkUserWorkspacePermission(ctx, session, policies.MembershipPermission); err != nil {
-		return crt.CertificatePage{}, err
+func (am *authorizationMiddleware) IssueFromCSR(ctx context.Context, session authn.Session, entityID, ttl string, csr certs.CSR) (certs.Certificate, error) {
+	if err := am.authorize(ctx, session, atom.ActionManageCredentials, entityID); err != nil {
+		return certs.Certificate{}, err
 	}
-	return am.svc.ListCerts(ctx, session, pm)
+	return am.svc.IssueFromCSR(ctx, session, entityID, ttl, csr)
 }
 
-func (am *authorizationMiddleware) ViewCert(ctx context.Context, session authn.Session, serialNumber string) (crt.Certificate, error) {
-	if err := am.checkUserWorkspacePermission(ctx, session, policies.MembershipPermission); err != nil {
-		return crt.Certificate{}, err
+func (am *authorizationMiddleware) ViewCert(ctx context.Context, session authn.Session, serialNumber string) (certs.Certificate, error) {
+	if err := am.authorizeSerial(ctx, session, atom.ActionRead, serialNumber); err != nil {
+		return certs.Certificate{}, err
 	}
 	return am.svc.ViewCert(ctx, session, serialNumber)
 }
+
+// ListCerts names the devices to list. Without one in the request, these are
+// all the devices of the workspace that the caller may read.
+func (am *authorizationMiddleware) ListCerts(ctx context.Context, session authn.Session, pm certs.PageMetadata) (certs.CertificatePage, error) {
+	if pm.EntityID != "" {
+		if err := am.authorize(ctx, session, atom.ActionRead, pm.EntityID); err != nil {
+			return certs.CertificatePage{}, err
+		}
+		pm.EntityIDs = []string{pm.EntityID}
+		return am.svc.ListCerts(ctx, session, pm)
+	}
+	ids, err := am.atom.WithToken(session.Token).AuthorizedIDs(ctx, session.WorkspaceID, session.UserID, atom.ModelDevice, atom.ActionRead)
+	if err != nil {
+		return certs.CertificatePage{}, atom.ServiceError(err)
+	}
+	pm.EntityIDs = ids
+	return am.svc.ListCerts(ctx, session, pm)
+}
+
+// The calls below have no session: they are public, as revocation lists are,
+// or the API asks for the secret of the service.
 
 func (am *authorizationMiddleware) GetEntityID(ctx context.Context, serialNumber string) (string, error) {
 	return am.svc.GetEntityID(ctx, serialNumber)
@@ -79,33 +100,23 @@ func (am *authorizationMiddleware) GenerateCRL(ctx context.Context) ([]byte, err
 	return am.svc.GenerateCRL(ctx)
 }
 
-func (am *authorizationMiddleware) RetrieveCAChain(ctx context.Context) (crt.Certificate, error) {
+func (am *authorizationMiddleware) RetrieveCAChain(ctx context.Context) (certs.Certificate, error) {
 	return am.svc.RetrieveCAChain(ctx)
 }
 
-func (am *authorizationMiddleware) IssueFromCSR(ctx context.Context, session authn.Session, entityID, ttl string, csr crt.CSR) (crt.Certificate, error) {
-	if err := am.checkUserWorkspacePermission(ctx, session, policies.MembershipPermission); err != nil {
-		return crt.Certificate{}, err
-	}
-	return am.svc.IssueFromCSR(ctx, session, entityID, ttl, csr)
-}
-
-func (am *authorizationMiddleware) IssueFromCSRInternal(ctx context.Context, entityID, ttl string, csr crt.CSR) (crt.Certificate, error) {
+func (am *authorizationMiddleware) IssueFromCSRInternal(ctx context.Context, entityID, ttl string, csr certs.CSR) (certs.Certificate, error) {
 	return am.svc.IssueFromCSRInternal(ctx, entityID, ttl, csr)
 }
 
-func (am *authorizationMiddleware) checkUserWorkspacePermission(ctx context.Context, session authn.Session, permission string) error {
-	req := authz.PolicyReq{
-		Workspace:   session.WorkspaceID,
-		SubjectType: policies.UserType,
-		SubjectKind: policies.UsersKind,
-		Subject:     session.WorkspaceUserID,
-		Permission:  permission,
-		ObjectType:  policies.WorkspaceType,
-		Object:      session.WorkspaceID,
+func (am *authorizationMiddleware) authorize(ctx context.Context, session authn.Session, action, deviceID string) error {
+	device := atom.Object{Model: atom.ModelDevice, ID: deviceID}
+	return am.atom.WithToken(session.Token).Authorize(ctx, session.WorkspaceID, action, device)
+}
+
+func (am *authorizationMiddleware) authorizeSerial(ctx context.Context, session authn.Session, action, serialNumber string) error {
+	deviceID, err := am.svc.GetEntityID(ctx, serialNumber)
+	if err != nil {
+		return err
 	}
-	if err := am.authz.Authorize(ctx, req, nil); err != nil {
-		return errors.Wrap(svcerr.ErrAuthorization, err)
-	}
-	return nil
+	return am.authorize(ctx, session, action, deviceID)
 }

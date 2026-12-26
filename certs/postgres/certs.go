@@ -89,6 +89,35 @@ func (repo certsRepo) ListCertsByEntityID(ctx context.Context, entityID string) 
 	return serialNumbers, nil
 }
 
+// ListCerts lists the certificates of the given entities, newest first.
+func (repo certsRepo) ListCerts(ctx context.Context, entityIDs []string, offset, limit uint64) ([]certs.Certificate, uint64, error) {
+	var total uint64
+	if err := repo.db.QueryRowxContext(ctx, `SELECT COUNT(*) FROM cert_entity_mappings WHERE entity_id = ANY($1)`, entityIDs).Scan(&total); err != nil {
+		return nil, 0, handleError(ErrNotFound, err)
+	}
+	q := `SELECT serial_number, entity_id FROM cert_entity_mappings WHERE entity_id = ANY($1)
+		ORDER BY created_at DESC, serial_number LIMIT NULLIF($2::bigint, 0) OFFSET $3`
+	rows, err := repo.db.QueryContext(ctx, q, entityIDs, limit, offset)
+	if err != nil {
+		return nil, 0, handleError(ErrNotFound, err)
+	}
+	defer rows.Close()
+
+	var page []certs.Certificate
+	for rows.Next() {
+		var cert certs.Certificate
+		if err := rows.Scan(&cert.SerialNumber, &cert.EntityID); err != nil {
+			return nil, 0, handleError(ErrNotFound, err)
+		}
+		page = append(page, cert)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, handleError(ErrNotFound, err)
+	}
+
+	return page, total, nil
+}
+
 // RemoveCertEntityMapping removes the mapping between certificate and entity ID.
 func (repo certsRepo) RemoveCertEntityMapping(ctx context.Context, serialNumber string) error {
 	q := `DELETE FROM cert_entity_mappings WHERE serial_number = $1`

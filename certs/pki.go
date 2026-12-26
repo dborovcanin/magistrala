@@ -10,7 +10,6 @@ type Agent interface {
 	Issue(ttl string, ipAddrs []string, options SubjectOptions) (Certificate, error)
 	View(serialNumber string) (Certificate, error)
 	Revoke(serialNumber string) error
-	ListCerts(pm PageMetadata) (CertificatePage, error)
 	GetCA() ([]byte, error)
 	GetCAChain() ([]byte, error)
 	GetCRL() ([]byte, error)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/absmach/magistrala/certs"
 	"github.com/absmach/magistrala/pkg/errors"
+	svcerr "github.com/absmach/magistrala/pkg/errors/service"
 )
 
 const (
@@ -39,6 +40,18 @@ func EncodeError(_ context.Context, err error, w http.ResponseWriter) {
 
 	w.Header().Set("Content-Type", ContentType)
 	switch {
+	case errors.Contains(err, svcerr.ErrUnavailable):
+		err = unwrap(err)
+		w.WriteHeader(http.StatusServiceUnavailable)
+
+	case errors.Contains(err, svcerr.ErrAuthentication):
+		err = unwrap(err)
+		w.WriteHeader(http.StatusUnauthorized)
+
+	case errors.Contains(err, svcerr.ErrAuthorization):
+		err = unwrap(err)
+		w.WriteHeader(http.StatusForbidden)
+
 	case errors.Contains(err, certs.ErrCertExpired):
 		err = unwrap(err)
 		w.WriteHeader(http.StatusForbidden)
@@ -56,18 +69,19 @@ func EncodeError(_ context.Context, err error, w http.ResponseWriter) {
 		err = unwrap(err)
 		w.WriteHeader(http.StatusBadRequest)
 
+	// Before the errors that wrap it, which say only what was being done.
+	case errors.Contains(err, certs.ErrNotFound),
+		errors.Contains(err, certs.ErrRootCANotFound),
+		errors.Contains(err, certs.ErrIntermediateCANotFound):
+		err = unwrap(err)
+		w.WriteHeader(http.StatusNotFound)
+
 	case errors.Contains(err, certs.ErrCreateEntity),
 		errors.Contains(err, certs.ErrUpdateEntity),
 		errors.Contains(err, certs.ErrViewEntity),
 		errors.Contains(err, certs.ErrFailedCertCreation):
 		err = unwrap(err)
 		w.WriteHeader(http.StatusUnprocessableEntity)
-
-	case errors.Contains(err, certs.ErrNotFound),
-		errors.Contains(err, certs.ErrRootCANotFound),
-		errors.Contains(err, certs.ErrIntermediateCANotFound):
-		err = unwrap(err)
-		w.WriteHeader(http.StatusNotFound)
 
 	case errors.Contains(err, certs.ErrConflict):
 		err = unwrap(err)

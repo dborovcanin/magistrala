@@ -153,6 +153,40 @@ func TestListCertsByEntityID(t *testing.T) {
 	}
 }
 
+func TestListCerts(t *testing.T) {
+	repo, ctx := postgres.NewRepository(database), context.Background()
+	for _, cert := range [][2]string{{"page-1", "page-a"}, {"page-2", "page-b"}, {"page-3", "page-a"}, {"page-4", "page-c"}} {
+		require.NoError(t, repo.SaveCertEntityMapping(ctx, cert[0], cert[1]))
+	}
+
+	testCases := []struct {
+		desc          string
+		entityIDs     []string
+		offset, limit uint64
+		serials       []string
+		total         uint64
+	}{
+		{desc: "all of two entities", entityIDs: []string{"page-a", "page-b"}, serials: []string{"page-3", "page-2", "page-1"}, total: 3},
+		{desc: "a page", entityIDs: []string{"page-a", "page-b"}, offset: 1, limit: 1, serials: []string{"page-2"}, total: 3},
+		{desc: "past the end", entityIDs: []string{"page-a"}, offset: 5, limit: 1, serials: []string{}, total: 2},
+		{desc: "unknown entity", entityIDs: []string{"page-x"}, serials: []string{}},
+		{desc: "no entities", serials: []string{}},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.desc, func(t *testing.T) {
+			page, total, err := repo.ListCerts(ctx, tc.entityIDs, tc.offset, tc.limit)
+			require.NoError(t, err)
+			serials := []string{}
+			for _, cert := range page {
+				serials = append(serials, cert.SerialNumber)
+				assert.Contains(t, tc.entityIDs, cert.EntityID)
+			}
+			assert.Equal(t, tc.serials, serials)
+			assert.Equal(t, tc.total, total)
+		})
+	}
+}
+
 func TestRemoveCertEntityMapping(t *testing.T) {
 	repo := postgres.NewRepository(database)
 

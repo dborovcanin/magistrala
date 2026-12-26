@@ -11,6 +11,7 @@ package mocks
 import (
 	"context"
 
+	"github.com/absmach/magistrala/certs"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -112,6 +113,92 @@ func (_c *Repository_GetEntityIDBySerial_Call) Return(s string, err error) *Repo
 }
 
 func (_c *Repository_GetEntityIDBySerial_Call) RunAndReturn(run func(ctx context.Context, serialNumber string) (string, error)) *Repository_GetEntityIDBySerial_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListCerts provides a mock function for the type Repository
+func (_mock *Repository) ListCerts(ctx context.Context, entityIDs []string, offset uint64, limit uint64) ([]certs.Certificate, uint64, error) {
+	ret := _mock.Called(ctx, entityIDs, offset, limit)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListCerts")
+	}
+
+	var r0 []certs.Certificate
+	var r1 uint64
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []string, uint64, uint64) ([]certs.Certificate, uint64, error)); ok {
+		return returnFunc(ctx, entityIDs, offset, limit)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []string, uint64, uint64) []certs.Certificate); ok {
+		r0 = returnFunc(ctx, entityIDs, offset, limit)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]certs.Certificate)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []string, uint64, uint64) uint64); ok {
+		r1 = returnFunc(ctx, entityIDs, offset, limit)
+	} else {
+		r1 = ret.Get(1).(uint64)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, []string, uint64, uint64) error); ok {
+		r2 = returnFunc(ctx, entityIDs, offset, limit)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// Repository_ListCerts_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListCerts'
+type Repository_ListCerts_Call struct {
+	*mock.Call
+}
+
+// ListCerts is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityIDs []string
+//   - offset uint64
+//   - limit uint64
+func (_e *Repository_Expecter) ListCerts(ctx any, entityIDs any, offset any, limit any) *Repository_ListCerts_Call {
+	return &Repository_ListCerts_Call{Call: _e.mock.On("ListCerts", ctx, entityIDs, offset, limit)}
+}
+
+func (_c *Repository_ListCerts_Call) Run(run func(ctx context.Context, entityIDs []string, offset uint64, limit uint64)) *Repository_ListCerts_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []string
+		if args[1] != nil {
+			arg1 = args[1].([]string)
+		}
+		var arg2 uint64
+		if args[2] != nil {
+			arg2 = args[2].(uint64)
+		}
+		var arg3 uint64
+		if args[3] != nil {
+			arg3 = args[3].(uint64)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *Repository_ListCerts_Call) Return(certificates []certs.Certificate, v uint64, err error) *Repository_ListCerts_Call {
+	_c.Call.Return(certificates, v, err)
+	return _c
+}
+
+func (_c *Repository_ListCerts_Call) RunAndReturn(run func(ctx context.Context, entityIDs []string, offset uint64, limit uint64) ([]certs.Certificate, uint64, error)) *Repository_ListCerts_Call {
 	_c.Call.Return(run)
 	return _c
 }
