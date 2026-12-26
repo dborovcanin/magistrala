@@ -8,20 +8,30 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/absmach/magistrala/fluxmq"
 	"github.com/absmach/magistrala/pkg/atom"
 	smqauthn "github.com/absmach/magistrala/pkg/authn"
+	"github.com/absmach/magistrala/pkg/errors"
 	"github.com/absmach/magistrala/pkg/messaging"
 	"github.com/go-chi/chi/v5"
 )
 
 const (
-	contentType           = "application/json"
-	httpProto             = "http"
-	workspaceIDContextKey = "workspace_id"
+	contentType = "application/json"
+	httpProto   = "http"
+)
+
+var (
+	errPublish        = errors.NewAuthZError("user is not allowed to publish to channel")
+	errDevice         = errors.NewAuthZError("user is not allowed to use publisher device")
+	errNotConnected   = errors.NewAuthZError("publisher device is not connected for publish")
+	errInvalidToken   = errors.NewAuthNError("invalid bearer token")
+	errAtomNoResponse = errors.NewUnavailableError("access could not be checked, try again")
 )
 
 type publishRequest struct {
@@ -42,20 +52,24 @@ type publishHandler struct {
 	authn     smqauthn.Authentication
 	atom      *atom.Client
 	publisher messaging.Publisher
+	logger    *slog.Logger
 }
 
-// MakePublishHandler returns an HTTP handler that authenticates the user with
-// Atom, authorizes publish access in Atom, and writes directly to the message
-// broker with the selected device as the publisher identity.
+// MakePublishHandler returns an HTTP handler with which people send a message to
+// a channel, as themselves or in the name of a device. What they may do is
+// asked with their own token. Whether the device is connected to the channel is
+// asked by atomClient, which has to be allowed to ask about others.
 func MakePublishHandler(
 	authn smqauthn.Authentication,
 	atomClient *atom.Client,
 	publisher messaging.Publisher,
+	logger *slog.Logger,
 ) http.Handler {
 	h := publishHandler{
 		authn:     authn,
 		atom:      atomClient,
 		publisher: publisher,
+		logger:    logger,
 	}
 	r := chi.NewRouter()
 	r.Post("/{workspaceID}/channels/{channelID}/messages", h.publish)
@@ -70,10 +84,10 @@ func MakePublishHandler(
 }
 
 func (h publishHandler) publish(w http.ResponseWriter, r *http.Request) {
-	workspaceID := chi.URLParam(r, "workspaceID")
-	channelID := chi.URLParam(r, "channelID")
-	if workspaceID == "" || channelID == "" {
-		writeError(w, http.StatusBadRequest, "workspaceID and channelID are required")
+	workspaceID, validWorkspace := fluxmq.CanonicalID(chi.URLParam(r, "workspaceID"))
+	channelID, validChannel := fluxmq.CanonicalID(chi.URLParam(r, "channelID"))
+	if !validWorkspace || !validChannel {
+		writeError(w, http.StatusBadRequest, "workspaceID and channelID have to be ids")
 		return
 	}
 
@@ -84,7 +98,7 @@ func (h publishHandler) publish(w http.ResponseWriter, r *http.Request) {
 	}
 	session, err := h.authn.Authenticate(r.Context(), token)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "invalid bearer token")
+		writeRefusal(w, err, errInvalidToken)
 		return
 	}
 
@@ -99,20 +113,25 @@ func (h publishHandler) publish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	publisherID := session.UserID
-	if req.DeviceID != "" {
-		if err := h.ensureDevicePublisher(r.Context(), workspaceID, channelID, session.UserID, req.DeviceID); err != nil {
-			writeError(w, http.StatusForbidden, err.Error())
-			return
-		}
-		publisherID = req.DeviceID
-	}
-	if err := h.ensureUserPublish(r.Context(), workspaceID, channelID, session.UserID, req.DeviceID); err != nil {
-		writeError(w, http.StatusForbidden, err.Error())
+	subtopic, err := messaging.ParsePublishSubtopic(cleanSubtopic(req.Subtopic))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid subtopic")
 		return
 	}
 
-	subtopic := cleanSubtopic(req.Subtopic)
+	channel := atom.Object{Model: atom.ModelChannel, ID: channelID}
+	if err := h.atom.WithToken(token).Authorize(r.Context(), workspaceID, atom.ActionPublish, channel); err != nil {
+		writeRefusal(w, err, errPublish)
+		return
+	}
+	publisherID := session.UserID
+	if req.DeviceID != "" {
+		if publisherID, err = h.devicePublisher(r.Context(), workspaceID, channel, token, req.DeviceID); err != nil {
+			writeRefusal(w, err, errDevice)
+			return
+		}
+	}
+
 	topic := messaging.EncodeTopicSuffix(workspaceID, channelID, subtopic)
 
 	msg := &messaging.Message{
@@ -137,83 +156,23 @@ func (h publishHandler) publish(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h publishHandler) ensureUserPublish(
-	ctx context.Context,
-	workspaceID string,
-	channelID string,
-	userID string,
-	deviceID string,
-) error {
-	res, err := h.atom.CheckAuthz(ctx, atom.AuthzRequest{
-		SubjectID:  userID,
-		Action:     "publish",
-		ResourceID: channelID,
-		ObjectKind: "resource",
-		ObjectID:   channelID,
-		Context: map[string]any{
-			workspaceIDContextKey: workspaceID,
-			"publisher_device_id": deviceID,
-		},
-	})
+// devicePublisher returns the id of a device in whose name the owner of token
+// may publish: one they can read, that could have sent the message itself.
+func (h publishHandler) devicePublisher(ctx context.Context, workspaceID string, channel atom.Object, token, deviceID string) (string, error) {
+	device, err := h.atom.WithToken(token).GetDevice(ctx, workspaceID, deviceID)
 	if err != nil {
-		return err
+		return "", atom.ServiceError(err)
 	}
-	if !res.Allowed {
-		return fmt.Errorf("user is not allowed to publish to channel")
-	}
-	return nil
-}
-
-func (h publishHandler) ensureDevicePublisher(
-	ctx context.Context,
-	workspaceID string,
-	channelID string,
-	userID string,
-	deviceID string,
-) error {
-	device, err := h.atom.GetEntity(ctx, deviceID)
+	decision, err := h.atom.CheckSubject(ctx, workspaceID, device.ID, atom.ActionPublish, channel)
 	if err != nil {
-		return fmt.Errorf("publisher device not found")
+		// Even a refusal is not about the person: this service lacks a right.
+		h.logger.Error("Atom did not say whether a device may publish", slog.Any("error", err))
+		return "", errAtomNoResponse
 	}
-	if device.Kind != "device" && attrString(device.Attributes, "magistrala_kind") != atom.KindDevice {
-		return fmt.Errorf("publisher identity is not a device")
+	if !decision.Allowed {
+		return "", errNotConnected
 	}
-	if device.TenantID == "" || device.TenantID != workspaceID {
-		return fmt.Errorf("publisher device belongs to a different workspace")
-	}
-	userAccess, err := h.atom.CheckAuthz(ctx, atom.AuthzRequest{
-		SubjectID:  userID,
-		Action:     "read",
-		ResourceID: deviceID,
-		ObjectKind: "entity",
-		ObjectID:   deviceID,
-		Context: map[string]any{
-			workspaceIDContextKey: workspaceID,
-		},
-	})
-	if err != nil {
-		return err
-	}
-	if !userAccess.Allowed {
-		return fmt.Errorf("user is not allowed to use publisher device")
-	}
-	res, err := h.atom.CheckAuthz(ctx, atom.AuthzRequest{
-		SubjectID:  deviceID,
-		Action:     "publish",
-		ResourceID: channelID,
-		ObjectKind: "resource",
-		ObjectID:   channelID,
-		Context: map[string]any{
-			workspaceIDContextKey: workspaceID,
-		},
-	})
-	if err != nil {
-		return err
-	}
-	if !res.Allowed {
-		return fmt.Errorf("publisher device is not connected for publish")
-	}
-	return nil
+	return device.ID, nil
 }
 
 func bearerToken(r *http.Request) string {
@@ -239,15 +198,19 @@ func cleanSubtopic(subtopic string) string {
 	return strings.Trim(strings.ReplaceAll(subtopic, ".", "/"), "/")
 }
 
-func attrString(attrs atom.Attributes, key string) string {
-	value, ok := attrs[key]
-	if !ok || value == nil {
-		return ""
+// writeRefusal answers why a message was not sent. That Atom gave no answer is
+// told apart from a refusal, and other details stay here.
+func writeRefusal(w http.ResponseWriter, err, refusal error) {
+	status := http.StatusForbidden
+	switch {
+	case errors.Contains(err, errors.ErrUnavailable), errors.Contains(err, errAtomNoResponse):
+		status, refusal = http.StatusServiceUnavailable, errAtomNoResponse
+	case errors.Contains(err, errNotConnected):
+		refusal = errNotConnected
+	case errors.Contains(err, errors.ErrAuthentication):
+		status, refusal = http.StatusUnauthorized, errInvalidToken
 	}
-	if str, ok := value.(string); ok {
-		return str
-	}
-	return fmt.Sprint(value)
+	writeError(w, status, refusal.Error())
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {

@@ -4,17 +4,11 @@
 package messaging
 
 import (
-	"context"
 	"fmt"
 	"net/url"
 	"strings"
 
-	grpcChannelsV1 "github.com/absmach/magistrala/api/grpc/channels/v1"
-	grpcCommonV1 "github.com/absmach/magistrala/api/grpc/common/v1"
-	grpcWorkspacesV1 "github.com/absmach/magistrala/api/grpc/workspaces/v1"
 	"github.com/absmach/magistrala/pkg/errors"
-	"github.com/dgraph-io/ristretto/v2"
-	"github.com/gofrs/uuid/v5"
 )
 
 const (
@@ -29,18 +23,8 @@ var (
 	subtopicInvalidChars = " "
 	subtopicSep          = "/"
 
-	DefaultCacheConfig = CacheConfig{
-		NumCounters: 2e5,     // 200k
-		MaxCost:     1 << 20, // 1MB
-		BufferItems: 64,
-	}
-
-	ErrMalformedTopic         = errors.New("malformed topic")
-	ErrMalformedSubtopic      = errors.New("malformed subtopic")
-	ErrEmptyRouteID           = errors.New("empty route or id")
-	ErrFailedResolveWorkspace = errors.New("failed to resolve workspace route")
-	ErrFailedResolveChannel   = errors.New("failed to resolve channel route")
-	ErrCreateCache            = errors.New("failed to create cache")
+	ErrMalformedTopic    = errors.New("malformed topic")
+	ErrMalformedSubtopic = errors.New("malformed subtopic")
 )
 
 type TopicType uint8
@@ -50,201 +34,6 @@ const (
 	MessageType
 	HealthType
 )
-
-type CacheConfig struct {
-	NumCounters int64 `env:"NUM_COUNTERS" envDefault:"200000"`  // number of keys to track frequency of.
-	MaxCost     int64 `env:"MAX_COST"     envDefault:"1048576"` // maximum cost of cache.
-	BufferItems int64 `env:"BUFFER_ITEMS" envDefault:"64"`      // number of keys per Get buffer.
-}
-
-type parsedTopic struct {
-	workspaceID string
-	channelID   string
-	subtopic    string
-	err         error
-}
-
-// TopicParser defines methods for parsing publish and subscribe topics.
-// It uses a cache to store parsed topics for quick retrieval.
-// It also resolves workspace and channel IDs if requested.
-type TopicParser interface {
-	ParsePublishTopic(ctx context.Context, topic string, resolve bool) (workspaceID, channelID, subtopic string, topicType TopicType, err error)
-	ParseSubscribeTopic(ctx context.Context, topic string, resolve bool) (workspaceID, channelID, subtopic string, topicType TopicType, err error)
-}
-
-type parser struct {
-	resolver TopicResolver
-	cache    *ristretto.Cache[string, *parsedTopic]
-}
-
-// NewTopicParser creates a new instance of TopicParser.
-func NewTopicParser(cfg CacheConfig, channels grpcChannelsV1.ChannelsServiceClient, workspaces grpcWorkspacesV1.WorkspacesServiceClient) (TopicParser, error) {
-	cache, err := ristretto.NewCache(&ristretto.Config[string, *parsedTopic]{
-		NumCounters: cfg.NumCounters,
-		MaxCost:     cfg.MaxCost,
-		BufferItems: cfg.BufferItems,
-		Cost:        costFunc,
-	})
-	if err != nil {
-		return nil, errors.Wrap(ErrCreateCache, err)
-	}
-	return &parser{
-		cache:    cache,
-		resolver: NewTopicResolver(channels, workspaces),
-	}, nil
-}
-
-func (p *parser) ParsePublishTopic(ctx context.Context, topic string, resolve bool) (string, string, string, TopicType, error) {
-	val, ok := p.cache.Get(topic)
-	if ok {
-		return val.workspaceID, val.channelID, val.subtopic, MessageType, val.err
-	}
-	workspaceID, channelID, subtopic, topicType, err := ParsePublishTopic(topic)
-	if err != nil {
-		p.saveToCache(topic, "", "", "", err)
-		return "", "", "", InvalidType, err
-	}
-	var isRoute bool
-	if resolve {
-		workspaceID, channelID, isRoute, err = p.resolver.Resolve(ctx, workspaceID, channelID)
-		if err != nil {
-			return "", "", "", InvalidType, err
-		}
-	}
-	if !isRoute && topicType == MessageType {
-		p.saveToCache(topic, workspaceID, channelID, subtopic, nil)
-	}
-
-	return workspaceID, channelID, subtopic, topicType, nil
-}
-
-func (p *parser) ParseSubscribeTopic(ctx context.Context, topic string, resolve bool) (string, string, string, TopicType, error) {
-	workspaceID, channelID, subtopic, topicType, err := ParseSubscribeTopic(topic)
-	if err != nil {
-		return "", "", "", InvalidType, err
-	}
-	if resolve {
-		workspaceID, channelID, _, err = p.resolver.Resolve(ctx, workspaceID, channelID)
-		if err != nil {
-			return "", "", "", InvalidType, err
-		}
-	}
-
-	return workspaceID, channelID, subtopic, topicType, nil
-}
-
-func (p *parser) saveToCache(topic string, workspaceID, channelID, subtopic string, err error) {
-	p.cache.Set(topic, &parsedTopic{
-		workspaceID: workspaceID,
-		channelID:   channelID,
-		subtopic:    subtopic,
-		err:         err,
-	}, 0)
-}
-
-func costFunc(val *parsedTopic) int64 {
-	errLen := 0
-	if val.err != nil {
-		errLen = len(val.err.Error())
-	}
-	cost := int64(len(val.workspaceID) + len(val.channelID) + len(val.subtopic) + errLen)
-
-	return cost
-}
-
-// TopicResolver contains definitions for resolving workspace and channel IDs
-// from their respective routes from the message topic.
-type TopicResolver interface {
-	Resolve(ctx context.Context, workspace, channel string) (workspaceID string, channelID string, isRoute bool, err error)
-	ResolveTopic(ctx context.Context, topic string) (rtopic string, err error)
-}
-
-type resolver struct {
-	channels   grpcChannelsV1.ChannelsServiceClient
-	workspaces grpcWorkspacesV1.WorkspacesServiceClient
-}
-
-// NewTopicResolver creates a new instance of TopicResolver.
-func NewTopicResolver(channelsClient grpcChannelsV1.ChannelsServiceClient, workspacesClient grpcWorkspacesV1.WorkspacesServiceClient) TopicResolver {
-	return &resolver{
-		channels:   channelsClient,
-		workspaces: workspacesClient,
-	}
-}
-
-func (r *resolver) Resolve(ctx context.Context, workspace, channel string) (string, string, bool, error) {
-	if workspace == "" {
-		return "", "", false, ErrEmptyRouteID
-	}
-
-	workspaceID, isWorkspaceRoute, err := r.resolveWorkspace(ctx, workspace)
-	if err != nil {
-		return "", "", false, errors.Wrap(ErrFailedResolveWorkspace, err)
-	}
-	if channel == "" {
-		return workspaceID, "", isWorkspaceRoute, nil
-	}
-	channelID, isChannelRoute, err := r.resolveChannel(ctx, channel, workspaceID)
-	if err != nil {
-		return "", "", false, errors.Wrap(ErrFailedResolveChannel, err)
-	}
-	isRoute := isWorkspaceRoute || isChannelRoute
-
-	return workspaceID, channelID, isRoute, nil
-}
-
-func (r *resolver) ResolveTopic(ctx context.Context, topic string) (string, error) {
-	workspace, channel, subtopic, topicType, err := ParseTopic(topic)
-	if err != nil {
-		return "", errors.Wrap(ErrMalformedTopic, err)
-	}
-
-	workspaceID, channelID, _, err := r.Resolve(ctx, workspace, channel)
-	if err != nil {
-		return "", err
-	}
-	rtopic := encodeAdapterTopic(workspaceID, channelID, subtopic, topicType)
-
-	return rtopic, nil
-}
-
-func (r *resolver) resolveWorkspace(ctx context.Context, workspace string) (string, bool, error) {
-	if validateUUID(workspace) == nil {
-		return workspace, false, nil
-	}
-	d, err := r.workspaces.RetrieveIDByRoute(ctx, &grpcCommonV1.RetrieveIDByRouteReq{
-		Route: workspace,
-	})
-	if err != nil {
-		return "", false, err
-	}
-
-	return d.Entity.Id, true, nil
-}
-
-func (r *resolver) resolveChannel(ctx context.Context, channel, workspaceID string) (string, bool, error) {
-	if validateUUID(channel) == nil {
-		return channel, false, nil
-	}
-	c, err := r.channels.RetrieveIDByRoute(ctx, &grpcCommonV1.RetrieveIDByRouteReq{
-		Route:       channel,
-		WorkspaceId: workspaceID,
-	})
-	if err != nil {
-		return "", false, err
-	}
-
-	return c.Entity.Id, true, nil
-}
-
-func validateUUID(extID string) (err error) {
-	id, err := uuid.FromString(extID)
-	if id.String() != extID || err != nil {
-		return err
-	}
-
-	return nil
-}
 
 func ParsePublishTopic(topic string) (workspaceID, chanID, subtopic string, topicType TopicType, err error) {
 	workspaceID, chanID, subtopic, topicType, err = ParseTopic(topic)
@@ -370,19 +159,6 @@ func EncodeMessageTopic(m *Message) string {
 
 func EncodeMessageMQTTTopic(m *Message) string {
 	return EncodeTopic(m.GetWorkspace(), m.GetChannel(), m.GetSubtopic())
-}
-
-func encodeAdapterTopic(workspace, channel, subtopic string, topicType TopicType) string {
-	switch topicType {
-	case HealthType:
-		return fmt.Sprintf("%s/%s", string(HealthTopicPrefix), workspace)
-	default:
-		topic := fmt.Sprintf("%s/%s/%s/%s", string(MsgTopicPrefix), workspace, string(ChannelTopicPrefix), channel)
-		if subtopic != "" {
-			topic = topic + "/" + subtopic
-		}
-		return topic
-	}
 }
 
 // ParseTopic parses a messaging topic string and returns the workspace ID, channel ID, and subtopic.

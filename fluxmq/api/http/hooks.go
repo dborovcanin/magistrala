@@ -6,7 +6,6 @@ package http
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -54,8 +53,16 @@ type hookResponse struct {
 	Reason     string            `json:"reason,omitempty"`
 }
 
-// MakeHooksHandler returns an HTTP handler for FluxMQ blocking hooks.
-func MakeHooksHandler(parser messaging.TopicParser) http.Handler {
+// Resolver finds the ids of a workspace and a channel that a client names in a
+// topic.
+type Resolver interface {
+	Resolve(ctx context.Context, clientID, workspace, channel string) (workspaceID, channelID string, err error)
+}
+
+// MakeHooksHandler returns the hook that FluxMQ calls before it asks Atom
+// whether a client may use a topic. It puts ids in place of readable names, and
+// decides nothing else.
+func MakeHooksHandler(resolver Resolver) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -68,7 +75,7 @@ func MakeHooksHandler(parser messaging.TopicParser) http.Handler {
 			return
 		}
 
-		res := handleHook(r.Context(), parser, req)
+		res := handleHook(r.Context(), resolver, req)
 		w.Header().Set("Content-Type", contentType)
 		w.WriteHeader(http.StatusOK)
 		if err := json.NewEncoder(w).Encode(res); err != nil {
@@ -77,15 +84,15 @@ func MakeHooksHandler(parser messaging.TopicParser) http.Handler {
 	})
 }
 
-func handleHook(ctx context.Context, parser messaging.TopicParser, req hookRequest) hookResponse {
-	topic, err := resolveHookTopic(ctx, parser, req)
+func handleHook(ctx context.Context, resolver Resolver, req hookRequest) hookResponse {
+	topic, err := resolveHookTopic(ctx, resolver, req)
 	if err != nil {
 		return hookResponse{Result: hookResultDeny, Reason: err.Error()}
 	}
 	return hookResponse{Result: hookResultOK, Topic: topic}
 }
 
-func resolveHookTopic(ctx context.Context, parser messaging.TopicParser, req hookRequest) (string, error) {
+func resolveHookTopic(ctx context.Context, resolver Resolver, req hookRequest) (string, error) {
 	if isInternalMessageConsumer(req) {
 		return "", nil
 	}
@@ -105,27 +112,22 @@ func resolveHookTopic(ctx context.Context, parser messaging.TopicParser, req hoo
 	if !isMessageTopic(topic) {
 		return "", nil
 	}
-	if parser == nil {
-		return "", fmt.Errorf("topic parser is not configured")
-	}
 
-	var workspaceID, channelID, subtopic string
-	var topicType messaging.TopicType
-	var err error
-
+	parse := messaging.ParseSubscribeTopic
 	switch hook {
 	case hookAuthOnPublish:
-		workspaceID, channelID, subtopic, topicType, err = parser.ParsePublishTopic(ctx, topic, true)
+		parse = messaging.ParsePublishTopic
 	case hookAuthOnSubscribe, hookAuthOnUnsubscribe:
-		workspaceID, channelID, subtopic, topicType, err = parser.ParseSubscribeTopic(ctx, topic, true)
 	default:
 		return "", nil
 	}
+	workspace, channel, subtopic, _, err := parse(topic)
 	if err != nil {
 		return "", err
 	}
-	if topicType != messaging.MessageType {
-		return "", nil
+	workspaceID, channelID, err := resolver.Resolve(ctx, req.ExternalID, workspace, channel)
+	if err != nil {
+		return "", err
 	}
 
 	return sharePrefix + messaging.EncodeTopic(workspaceID, channelID, subtopic), nil

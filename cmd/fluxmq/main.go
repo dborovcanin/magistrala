@@ -16,11 +16,9 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
-	"connectrpc.com/connect"
-	"connectrpc.com/otelconnect"
-	"github.com/absmach/fluxmq/pkg/proto/auth/v1/authv1connect"
-	fluxmqgrpc "github.com/absmach/magistrala/fluxmq/api/grpc"
+	"github.com/absmach/magistrala/fluxmq"
 	fluxmqhttp "github.com/absmach/magistrala/fluxmq/api/http"
 	mglog "github.com/absmach/magistrala/logger"
 	"github.com/absmach/magistrala/pkg/atom"
@@ -28,21 +26,20 @@ import (
 	jaegerclient "github.com/absmach/magistrala/pkg/jaeger"
 	"github.com/absmach/magistrala/pkg/messaging"
 	fluxmqbroker "github.com/absmach/magistrala/pkg/messaging/fluxmq"
+	"github.com/absmach/magistrala/pkg/retry"
 	"github.com/absmach/magistrala/pkg/server"
 	httpserver "github.com/absmach/magistrala/pkg/server/http"
 	"github.com/absmach/magistrala/pkg/uuid"
 	"github.com/caarlos0/env/v11"
-	"golang.org/x/net/http2"
-	"golang.org/x/net/http2/h2c"
 	"golang.org/x/sync/errgroup"
 )
 
 const (
-	svcName        = "fluxmq-auth"
-	defSvcGRPCPort = "7016"
-	envPrefixCache = "MG_FLUXMQ_CACHE_"
-	envPrefixGRPC  = "MG_FLUXMQ_GRPC_"
-	envPrefixHTTP  = "MG_FLUXMQ_PUBLISH_HTTP_"
+	svcName         = "fluxmq-auth"
+	defSvcHooksPort = "7016"
+	envPrefixCache  = "MG_FLUXMQ_CACHE_"
+	envPrefixHooks  = "MG_FLUXMQ_HOOKS_HTTP_"
+	envPrefixHTTP   = "MG_FLUXMQ_PUBLISH_HTTP_"
 )
 
 type config struct {
@@ -64,9 +61,6 @@ type config struct {
 }
 
 func main() {
-	ctx, cancel := context.WithCancel(context.Background())
-	g, ctx := errgroup.WithContext(ctx)
-
 	cfg := config{}
 	if err := env.Parse(&cfg); err != nil {
 		log.Fatalf("failed to load %s configuration: %s", svcName, err)
@@ -79,6 +73,10 @@ func main() {
 
 	var exitCode int
 	defer mglog.ExitWithError(&exitCode)
+
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	g, ctx := errgroup.WithContext(ctx)
 
 	if cfg.InstanceID == "" {
 		if cfg.InstanceID, err = uuid.New().ID(); err != nil {
@@ -106,63 +104,36 @@ func main() {
 		exitCode = 1
 		return
 	}
-	atomAuthz := atom.NewClient(atomCfg)
-	authn := atomauthn.NewAuthentication()
-	clientsClient := atom.NewDevicesCompat(authn, atomAuthz)
-	workspacesClient := atom.NewWorkspacesCompat(atomAuthz)
-	channelsClient := atom.NewChannelsCompat(atomAuthz)
-	logger.Info("FluxMQ authentication, authorization, and route resolution configured to use Atom")
+	atomClient := atom.NewClient(atomCfg)
 
-	// Topic parser with cache for route resolution.
-	cacheConfig := messaging.CacheConfig{}
+	cacheConfig := fluxmq.CacheConfig{}
 	if err := env.ParseWithOptions(&cacheConfig, env.Options{Prefix: envPrefixCache}); err != nil {
 		logger.Error(fmt.Sprintf("failed to load cache configuration: %s", err))
 		exitCode = 1
 		return
 	}
-	parser, err := messaging.NewTopicParser(cacheConfig, channelsClient, workspacesClient)
+	resolver, err := fluxmq.NewResolver(atomClient, cacheConfig)
 	if err != nil {
-		logger.Error(fmt.Sprintf("failed to create topic parser: %s", err))
+		logger.Error(fmt.Sprintf("failed to create topic resolver: %s", err))
 		exitCode = 1
 		return
 	}
 
-	// Start FluxMQ auth Connect/gRPC server over h2c.
-	grpcServerConfig := server.Config{Port: defSvcGRPCPort}
-	if err := env.ParseWithOptions(&grpcServerConfig, env.Options{Prefix: envPrefixGRPC}); err != nil {
-		logger.Error(fmt.Sprintf("failed to load gRPC server configuration: %s", err))
+	// The hook that the brokers call before they ask Atom about a topic.
+	hooksServerConfig := server.Config{Port: defSvcHooksPort}
+	if err := env.ParseWithOptions(&hooksServerConfig, env.Options{Prefix: envPrefixHooks}); err != nil {
+		logger.Error(fmt.Sprintf("failed to load hooks server configuration: %s", err))
 		exitCode = 1
 		return
 	}
 
 	mux := http.NewServeMux()
-	otelInterceptor, err := otelconnect.NewInterceptor()
-	if err != nil {
-		logger.Error(fmt.Sprintf("failed to create OTel interceptor: %s", err))
-		exitCode = 1
-		return
-	}
-	path, handler := authv1connect.NewAuthServiceHandler(
-		fluxmqgrpc.NewServer(clientsClient, channelsClient, parser, atomAuthz),
-		connect.WithInterceptors(otelInterceptor),
-	)
-	mux.Handle(path, handler)
-	mux.Handle("/hooks", fluxmqhttp.MakeHooksHandler(parser))
+	mux.Handle("/hooks", fluxmqhttp.MakeHooksHandler(resolver))
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"status":"ok"}`)) //nolint:errcheck // HTTP response write; client disconnect is non-fatal.
 	})
-
-	address := fmt.Sprintf("%s:%s", grpcServerConfig.Host, grpcServerConfig.Port)
-	httpServer := &http.Server{
-		Addr:              address,
-		Handler:           h2c.NewHandler(mux, &http2.Server{}),
-		ReadTimeout:       grpcServerConfig.ReadTimeout,
-		WriteTimeout:      grpcServerConfig.WriteTimeout,
-		ReadHeaderTimeout: grpcServerConfig.ReadHeaderTimeout,
-		IdleTimeout:       grpcServerConfig.IdleTimeout,
-		MaxHeaderBytes:    grpcServerConfig.MaxHeaderBytes,
-	}
+	hooks := httpserver.NewServer(ctx, cancel, "fluxmq-hooks", hooksServerConfig, mux, logger)
 
 	// The mTLS client identity is optional: brokers that expose an
 	// unauthenticated listener need none. A partial configuration still fails,
@@ -178,76 +149,30 @@ func main() {
 		publisherOpts = append(publisherOpts, fluxmqbroker.InternalMetadata(cfg.BrokerClientCert, cfg.BrokerClientKey, cfg.BrokerCACerts))
 	}
 
-	messagePublisher, err := fluxmqbroker.NewUndeclaredPublisher(ctx, msgBrokerURL, publisherOpts...)
-	if err != nil {
-		logger.Error(fmt.Sprintf("failed to create publish proxy message publisher: %s", err))
-		exitCode = 1
-		return
-	}
-	defer messagePublisher.Close()
-
 	httpServerConfig := server.Config{Port: "9026"}
 	if err := env.ParseWithOptions(&httpServerConfig, env.Options{Prefix: envPrefixHTTP}); err != nil {
 		logger.Error(fmt.Sprintf("failed to load publish proxy HTTP server configuration: %s", err))
 		exitCode = 1
 		return
 	}
-	hs := httpserver.NewServer(
-		ctx,
-		cancel,
-		"fluxmq-publish",
-		httpServerConfig,
-		fluxmqhttp.MakePublishHandler(authn, atomAuthz, messagePublisher),
-		logger,
-	)
-
+	// The brokers need the hooks to start, and the publish proxy needs a broker.
+	// So the hooks come first, and the proxy once it is connected.
+	g.Go(hooks.Start)
 	g.Go(func() error {
-		logger.Info(fmt.Sprintf("%s service h2c server listening at %s", svcName, address))
-		var err error
-		switch {
-		case grpcServerConfig.CertFile != "" || grpcServerConfig.KeyFile != "":
-			err = httpServer.ListenAndServeTLS(grpcServerConfig.CertFile, grpcServerConfig.KeyFile)
-		default:
-			err = httpServer.ListenAndServe()
-		}
-		if err != nil && err != http.ErrServerClosed {
-			cancel()
+		var publisher messaging.Publisher
+		if err := retry.Until(ctx, func() (err error) {
+			publisher, err = fluxmqbroker.NewUndeclaredPublisher(ctx, msgBrokerURL, publisherOpts...)
+			return err
+		}, func(err error, wait time.Duration) {
+			logger.Warn("publish proxy is not connected to the broker yet", "error", err, "retry_in", wait.String())
+		}); err != nil {
 			return err
 		}
-		return nil
-	})
+		defer publisher.Close()
 
-	g.Go(func() error {
-		return hs.Start()
+		handler := fluxmqhttp.MakePublishHandler(atomauthn.New(atomCfg), atomClient, publisher, logger)
+		return httpserver.NewServer(ctx, cancel, "fluxmq-publish", httpServerConfig, handler, logger).Start()
 	})
-
-	g.Go(func() error {
-		<-ctx.Done()
-		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), server.StopWaitTime) //nolint:contextcheck
-		defer shutdownCancel()
-		if err := hs.Stop(); err != nil {
-			return fmt.Errorf("failed to shutdown publish proxy server: %w", err)
-		}
-		if err := httpServer.Shutdown(shutdownCtx); err != nil { //nolint:contextcheck
-			return fmt.Errorf("failed to shutdown %s server: %w", svcName, err)
-		}
-		logger.Info(fmt.Sprintf("%s service shutdown at %s", svcName, address))
-		return nil
-	})
-
-	g.Go(func() error {
-		c := make(chan os.Signal, 1)
-		signal.Notify(c, os.Interrupt, syscall.SIGTERM)
-		select {
-		case sig := <-c:
-			cancel()
-			logger.Info(fmt.Sprintf("%s service shutdown by signal: %s", svcName, sig))
-			return nil
-		case <-ctx.Done():
-			return nil
-		}
-	})
-
 	if err := g.Wait(); err != nil {
 		logger.Error(fmt.Sprintf("%s service terminated: %s", svcName, err))
 	}
