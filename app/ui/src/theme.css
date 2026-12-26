@@ -456,7 +456,7 @@ button.switcher {
   align-items: center;
   gap: 0.5rem 0.75rem;
 }
-.head .title {
+.head :is(.title, h2) {
   flex: 1 1 11rem;
   min-width: 0;
 }
@@ -1404,6 +1404,57 @@ button.link:hover {
   inset: 0 5rem auto 0;
   height: 2.75rem;
   touch-action: none;
+}
+
+/* Home */
+
+.counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 1rem;
+}
+.count {
+  display: grid;
+  align-content: start;
+}
+.count > a {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 1rem;
+  padding: 1.25rem 1.25rem 1rem;
+  border-radius: var(--round);
+  color: var(--ink);
+}
+.count > a svg {
+  grid-row: span 2;
+}
+.count b {
+  font: 600 1.5rem / 1.2 var(--look-heading);
+}
+.count p {
+  gap: 0.5rem 1.25rem;
+  padding: 0.625rem 1.25rem;
+  border-top: 1px solid var(--line);
+}
+.count p a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--ink);
+}
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0;
+}
+.steps svg {
+  flex: none;
+  color: var(--line-strong);
+}
+.steps .done {
+  color: var(--on);
 }
 
 /* A list as cards */

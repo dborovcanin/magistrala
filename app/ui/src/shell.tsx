@@ -10,6 +10,7 @@ import {
   ChevronsUpDown,
   ClipboardList,
   Cpu,
+  House,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -34,7 +35,12 @@ import { Trail, Waiting } from "./ui/screen";
 /** `at`: the first part of the address of every screen that belongs to it. */
 type Place = { path: string; name: string; icon: typeof Cpu; need?: Need; at: RegExp };
 const MENU: { name?: string; places: Place[]; under?: Place[] }[] = [
-  { places: [{ path: "/dashboards", name: "Dashboards", icon: LayoutDashboard, at: /dashboard/ }] },
+  {
+    places: [
+      { path: "/home", name: "Home", icon: House, at: /^home$/ },
+      { path: "/dashboards", name: "Dashboards", icon: LayoutDashboard, at: /dashboard/ },
+    ],
+  },
   {
     name: "Workspace management",
     places: [

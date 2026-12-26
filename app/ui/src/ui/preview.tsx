@@ -3,7 +3,10 @@
 
 // A small drawing of a dashboard: which charts it has, and where.
 
-import { placed, type Widget, type WidgetKind } from "../lib/widgets";
+import type { Row } from "../api/atom";
+import { To } from "../lib/app";
+import { placed, type Widget, type WidgetKind, widgetsOf } from "../lib/widgets";
+import { Ago, Tags } from "./kit";
 
 /** In a box of 100 by 100, for each kind. */
 const SHAPES: Record<WidgetKind, { d: string; line: string; width: number; fill?: string }[]> = {
@@ -57,6 +60,31 @@ export function Preview({ of }: { of: Widget[] }) {
         );
       })}
     </svg>
+  );
+}
+
+/** A dashboard on a card: what is on it, and what it is about. */
+export function DashboardLink({ of: d }: { of: Row<"Dashboard"> }) {
+  return (
+    <To to={`/dashboard/${d.id}`}>
+      <Preview of={widgetsOf(d.layout)} />
+      <h2 className="cut" data-field="name">
+        {d.name}
+      </h2>
+      <p className="soft two-lines" data-field="description">
+        {d.description}
+      </p>
+      <p className="row soft" style={{ justifyContent: "center" }}>
+        {d.tags && (
+          <span data-field="tags">
+            <Tags of={d.tags} />
+          </span>
+        )}
+        <span data-field="updatedAt">
+          changed <Ago at={d.updatedAt && d.updatedAt * 1000} />
+        </span>
+      </p>
+    </To>
   );
 }
 

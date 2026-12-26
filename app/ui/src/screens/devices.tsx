@@ -25,7 +25,7 @@ import {
   Tags,
   useToast,
 } from "../ui/kit";
-import { type Column, RecordList } from "../ui/list";
+import { type Column, RecordList, useStates } from "../ui/list";
 import { Part } from "../ui/parts";
 import { type Option, Picker } from "../ui/picker";
 import { Readings } from "../ui/readings";
@@ -52,6 +52,10 @@ export function Devices() {
   const { is } = useApp();
   const types = useTypeNames();
   const [kind, setKind] = useState<Kind>("all");
+  const states = useStates(
+    { field: "status", op: "eq", value: "active" },
+    { field: "status", op: "ne", value: "active" },
+  );
   const columns: Column<atom.Row<"Device">>[] = [
     {
       field: "name",
@@ -92,18 +96,24 @@ export function Devices() {
         columns={columns}
         path={d => `/device/${d.id}`}
         search="Find by name, serial or tag"
-        filters={kind === "all" ? [] : [{ field: "isGateway", op: "eq", value: kind === "gateway" }]}
+        filters={[
+          ...states.filters,
+          ...(kind === "all" ? [] : [{ field: "isGateway", op: "eq" as const, value: kind === "gateway" }]),
+        ]}
         controls={
-          <Choice
-            label="Kind"
-            value={kind}
-            options={[
-              ["all", "All"],
-              ["device", "Devices"],
-              ["gateway", "Gateways"],
-            ]}
-            onChange={setKind}
-          />
+          <>
+            <Choice
+              label="Kind"
+              value={kind}
+              options={[
+                ["all", "All"],
+                ["device", "Devices"],
+                ["gateway", "Gateways"],
+              ]}
+              onChange={setKind}
+            />
+            {states.control}
+          </>
         }
         empty={
           <Empty title="No devices yet">

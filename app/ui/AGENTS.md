@@ -17,7 +17,7 @@ seems to need a change there, say so and stop.
 - Fonts: Inter for headings, Inter for the rest, bundled with the UI and not loaded from another site; `'Inter', ui-sans-serif, system-ui, sans-serif` where they are missing
 - Designed first for a desktop; it must also work on a phone.
 
-From the person: Magistrala's UI. People work in it all day: operators run a fleet of devices and look at what they send. The main screen is Devices. Channels and devices show their messages, as a chart and as a table; these come from Magistrala's own services, not from Atom, and may be missing when only Atom runs.
+From the person: Magistrala's UI. People work in it all day: operators run a fleet of devices and look at what they send. The first screen is Home, and the main one Devices. Channels and devices show their messages, as a chart and as a table; these come from Magistrala's own services, not from Atom, and may be missing when only Atom runs.
 
 ## The screens
 
@@ -25,6 +25,7 @@ From the person: Magistrala's UI. People work in it all day: operators run a fle
 
 | Screen            | Path                             | For             | `data-screen`              |
 | ----------------- | -------------------------------- | --------------- | -------------------------- |
+| Home              | `/home`                          | everyone        | `home`                     |
 | Devices           | `/devices`                       | everyone        | `devices`                  |
 | Device            | `/device/<id>`                   | everyone        | `device`                   |
 | Edit device       | `/edit-device/<id>`              | everyone        | `edit-device`              |
@@ -208,6 +209,10 @@ way.
 Atom decides this on every request. It is here so that
 texts, empty lists and forms fit: do not decide it again in the UI.
 
+- everyone may read Dashboard where owner is the caller, or granted("dashboard_viewer"), or granted("dashboard_editor")
+- operator may read Dashboard where owner is the caller, or shared, or granted("dashboard_viewer"), or granted("dashboard_editor")
+- viewer may read Dashboard where owner is the caller, or shared, or granted("dashboard_viewer"), or granted("dashboard_editor")
+- everyone may create Dashboard where owner is the caller
 - everyone may read Device where resource is the caller, or granted("viewer"), or granted("technician"), or granted("manager")
 - admin may read Device where resource is the caller, or tenant is set, or granted("viewer"), or granted("technician"), or granted("manager")
 - operator may read Device where resource is the caller, or tenant is set, or granted("viewer"), or granted("technician"), or granted("manager")
@@ -223,10 +228,6 @@ texts, empty lists and forms fit: do not decide it again in the UI.
 - everyone may update Channel where granted("manager")
 - everyone may read Group where granted("viewer"), or granted("technician"), or granted("manager")
 - everyone may update Group where granted("manager")
-- everyone may read Dashboard where owner is the caller, or granted("dashboard_viewer"), or granted("dashboard_editor")
-- operator may read Dashboard where owner is the caller, or shared, or granted("dashboard_viewer"), or granted("dashboard_editor")
-- viewer may read Dashboard where owner is the caller, or shared, or granted("dashboard_viewer"), or granted("dashboard_editor")
-- everyone may create Dashboard where owner is the caller
 - everyone may update Dashboard where owner is the caller, or granted("dashboard_editor")
 - everyone may delete Dashboard where owner is the caller
 - admin may create TeamMember where person is not the caller

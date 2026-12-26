@@ -43,6 +43,9 @@ All are in `src/ui`, but for the menu and the bar, in `src/shell.tsx`.
 - **Screen**: the title and actions at the right. At most one is the main one
   (`look="main"`), for the usual next step. Deleting is in the menu with the
   dots, and asks first.
+- **Home**: how many there are of each kind, and how many of them are enabled.
+  Each number leads to the list of just those. Below, the dashboards changed
+  last. Only what the person may see is counted.
 - **RecordList**: a table with the search box and filters above it. The name
   leads to the record. More rows load while scrolling. Columns marked `extra`
   are left out on a phone. With `card` it is shown as cards, or as the table.
@@ -58,7 +61,8 @@ All are in `src/ui`, but for the menu and the bar, in `src/shell.tsx`.
 - **Empty**: says what would be here, and how to get it there if the person
   can. Inside a card it is one sentence.
 - **Chart**: one measurement for each chart, a line for each device, at most
-  eight. Never two scales. Filled down to the line of zero it is an area chart. The same data is always there as a table.
+  eight. Never two scales. Filled down to the line of zero it is an area chart.
+  The same data is always there as a table.
 - **Canvas**: the charts of a dashboard on twelve columns. In edit mode they are
   dragged, made larger at the corner, or moved with the arrow keys, and every
   change is kept at once. On fewer columns they follow in the same order.

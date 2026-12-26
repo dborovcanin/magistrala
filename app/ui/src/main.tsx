@@ -21,6 +21,7 @@ type Named<K extends string> = Record<K, ComponentType>;
 const from = <K extends string>(load: () => Promise<Named<K>>, name: K) =>
   lazy(async () => ({ default: (await load())[name] }));
 
+const home = () => import("./screens/home");
 const devices = () => import("./screens/devices");
 const channels = () => import("./screens/channels");
 const groups = () => import("./screens/groups");
@@ -36,6 +37,7 @@ const VerifyEmail = from(account, "VerifyEmail");
 const AcceptInvitation = lazy(async () => ({ default: (await account()).AcceptInvitation }));
 
 const SCREENS: [path: string, need: Need, screen: ComponentType][] = [
+  ["/home", "member", from(home, "Home")],
   ["/devices", "member", from(devices, "Devices")],
   ["/device/:id", "member", from(devices, "Device")],
   ["/edit-device/:id", "member", from(devices, "EditDevice")],
@@ -70,7 +72,7 @@ const SCREENS: [path: string, need: Need, screen: ComponentType][] = [
 ];
 
 function Start() {
-  return <Navigate to={useTo()("/devices")} replace />;
+  return <Navigate to={useTo()("/home")} replace />;
 }
 
 const Late = ({ screen }: { screen: ReactNode }) => (

@@ -28,7 +28,7 @@ import {
   useToast,
 } from "../ui/kit";
 import { type Column, RecordList } from "../ui/list";
-import { Preview } from "../ui/preview";
+import { DashboardLink } from "../ui/preview";
 import { Loaded, Screen } from "../ui/screen";
 import { ShareButton } from "../ui/share";
 import { titleOf, useChannels, WidgetDialog, WidgetView } from "../ui/widgets";
@@ -95,25 +95,7 @@ export function Dashboards() {
         }
         card={d => (
           <>
-            <To to={`/dashboard/${d.id}`}>
-              <Preview of={widgetsOf(d.layout)} />
-              <h2 className="cut" data-field="name">
-                {d.name}
-              </h2>
-              <p className="soft two-lines" data-field="description">
-                {d.description}
-              </p>
-              <p className="row soft" style={{ justifyContent: "center" }}>
-                {d.tags && (
-                  <span data-field="tags">
-                    <Tags of={d.tags} />
-                  </span>
-                )}
-                <span data-field="updatedAt">
-                  changed <Ago at={d.updatedAt && d.updatedAt * 1000} />
-                </span>
-              </p>
-            </To>
+            <DashboardLink of={d} />
             <footer>
               {/* An owner may do all of it. What others may is on its page. */}
               {d.owner === me ? (

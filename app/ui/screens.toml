@@ -9,6 +9,16 @@
 # page they belong to. Devices are registered, and people invited, through Atom's
 # own API, which also handles their credentials.
 
+# What there is in the workspace, by number, and the dashboards changed last.
+[[screen]]
+id = "home"
+title = "Home"
+kind = "list"
+model = "Dashboard"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "description", "tags", "updatedAt"]
+actions = { "create" = ["member", "admin", "operator", "viewer"] }
+
 [[screen]]
 id = "devices"
 title = "Devices"

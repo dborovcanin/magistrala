@@ -8,7 +8,7 @@ import * as atom from "../api/atom";
 import { To, useApp, useChanged, useGo, useMay, useParts, useRecord } from "../lib/app";
 import { common, type FormField, RecordForm } from "../ui/form";
 import { Ago, buttonClass, Card, Confirm, CopyButton, Empty, Menu, State, Tags, useToast } from "../ui/kit";
-import { type Column, RecordList } from "../ui/list";
+import { type Column, RecordList, useStates } from "../ui/list";
 import { Part } from "../ui/parts";
 import { Readings } from "../ui/readings";
 import { Loaded, Screen } from "../ui/screen";
@@ -30,6 +30,10 @@ const columns: Column<atom.Row<"Channel">>[] = [
 
 export function Channels() {
   const { is } = useApp();
+  const states = useStates(
+    { field: "enabled", op: "eq", value: true },
+    { field: "enabled", op: "eq", value: false },
+  );
   return (
     <Screen
       id="channels"
@@ -47,6 +51,8 @@ export function Channels() {
         columns={columns}
         path={c => `/channel/${c.id}`}
         search="Find by name or tag"
+        filters={states.filters}
+        controls={states.control}
         empty={
           <Empty title="No channels yet">
             <p>

@@ -6,6 +6,7 @@
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, LayoutGrid, Search, Table2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import * as atom from "../api/atom";
 import { To, useApp, useGo } from "../lib/app";
 import { Choice, Empty, Problem } from "./kit";
@@ -78,6 +79,30 @@ export function useEnd({
     return () => seen.disconnect();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
   return end;
+}
+
+/** Those that are enabled, disabled, or both. In the address, so that others can link to it. */
+export function useStates(enabled: atom.Filter, disabled: atom.Filter) {
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get("state");
+  const state = wanted === "enabled" || wanted === "disabled" ? wanted : "all";
+  const control = (
+    <Choice
+      label="State"
+      value={state}
+      options={[
+        ["all", "Any state"],
+        ["enabled", "Enabled"],
+        ["disabled", "Disabled"],
+      ]}
+      onChange={to => {
+        if (to === "all") params.delete("state");
+        else params.set("state", to);
+        setParams(params, { replace: true });
+      }}
+    />
+  );
+  return { filters: state === "all" ? [] : [state === "enabled" ? enabled : disabled], control };
 }
 
 export function RecordList<M extends atom.Model>({
