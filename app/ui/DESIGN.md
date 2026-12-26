@@ -58,7 +58,7 @@ All are in `src/ui`, but for the menu and the bar, in `src/shell.tsx`.
 - **Empty**: says what would be here, and how to get it there if the person
   can. Inside a card it is one sentence.
 - **Chart**: one measurement for each chart, a line for each device, at most
-  eight. Never two scales. The same data is always there as a table.
+  eight. Never two scales. Filled down to the line of zero it is an area chart. The same data is always there as a table.
 - **Canvas**: the charts of a dashboard on twelve columns. In edit mode they are
   dragged, made larger at the corner, or moved with the arrow keys, and every
   change is kept at once. On fewer columns they follow in the same order.

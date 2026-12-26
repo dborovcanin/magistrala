@@ -6,10 +6,14 @@
 import { placed, type Widget, type WidgetKind } from "../lib/widgets";
 
 /** In a box of 100 by 100, for each kind. */
-const SHAPES: Record<WidgetKind, { d: string; line: string; width: number }[]> = {
+const SHAPES: Record<WidgetKind, { d: string; line: string; width: number; fill?: string }[]> = {
   line: [
     { d: "M0 60 20 35 40 55 60 20 80 40 100 15", line: "--line-1", width: 1.2 },
     { d: "M0 85 20 70 40 80 60 55 80 75 100 60", line: "--line-3", width: 1.2 },
+  ],
+  area: [
+    { d: "M0 100 0 60 20 35 40 55 60 20 80 40 100 15 100 100", line: "--pale", width: 0, fill: "--pale" },
+    { d: "M0 60 20 35 40 55 60 20 80 40 100 15", line: "--line-1", width: 1.2 },
   ],
   bar: [
     { d: "M0 10H95", line: "--line-1", width: 2.4 },
@@ -42,8 +46,12 @@ export function Preview({ of }: { of: Widget[] }) {
         return (
           <g key={i}>
             <rect {...at} rx={1.5} />
-            {shapes.map(({ d, line, width }) => (
-              <path key={d} d={scaled(d, inner)} style={{ stroke: `var(${line})`, strokeWidth: width }} />
+            {shapes.map(({ d, line, width, fill }) => (
+              <path
+                key={d}
+                d={scaled(d, inner)}
+                style={{ stroke: `var(${line})`, strokeWidth: width, fill: fill && `var(${fill})` }}
+              />
             ))}
           </g>
         );

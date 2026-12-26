@@ -5,11 +5,12 @@
 
 import { type Box, COLUMNS, room, settle } from "./grid";
 
-export type WidgetKind = "line" | "bar" | "value" | "gauge" | "table";
+export type WidgetKind = "line" | "area" | "bar" | "value" | "gauge" | "table";
 
 /** How wide and high a new one is, and how small it may be made. */
 export const SIZES: Record<WidgetKind, { w: number; h: number; least: [w: number, h: number] }> = {
   line: { w: 6, h: 5, least: [3, 3] },
+  area: { w: 6, h: 5, least: [3, 3] },
   bar: { w: 6, h: 5, least: [3, 3] },
   value: { w: 3, h: 4, least: [2, 2] },
   gauge: { w: 3, h: 4, least: [2, 3] },

@@ -45,6 +45,7 @@ export function Chart({
   title,
   unit,
   onoff,
+  filled,
   lines,
   range,
   height,
@@ -54,6 +55,8 @@ export function Chart({
   unit?: string;
   /** Its points are 1 and 0, for on and off. */
   onoff?: boolean;
+  /** Down to zero, below each line. */
+  filled?: boolean;
   lines: ChartLine[];
   range: Range;
   /** Without it, all there is around it. */
@@ -82,7 +85,7 @@ export function Chart({
     const css = getComputedStyle(at);
     const ink = (name: string) => {
       const probe = document.createElement("i");
-      probe.style.color = `var(${name})`;
+      probe.style.color = name.startsWith("--") ? `var(${name})` : name;
       at.append(probe);
       const value = getComputedStyle(probe).color;
       probe.remove();
@@ -104,7 +107,15 @@ export function Chart({
         cursor: { y: false, points: { size: 9, width: 2 }, drag: { x: false, y: false } },
         scales: {
           x: { range: () => [range.from / 1000, range.to / 1000] },
-          ...(onoff && { y: { range: () => [-0.1, 1.1] } }),
+          ...(onoff
+            ? { y: { range: () => [-0.1, 1.1] } }
+            : filled && {
+                // What is filled is compared by its height, so the scale has zero in it.
+                y: {
+                  range: (_, min, max) =>
+                    uPlot.rangeNum(Math.min(0, min ?? 0), Math.max(0, max ?? 1), 0.1, true),
+                },
+              }),
         },
         axes: [
           { ...axis, grid: { show: false }, space: 70 },
@@ -122,6 +133,10 @@ export function Chart({
             const stroke = ink(`--line-${(l.place % MOST_LINES) + 1}`);
             return {
               stroke,
+              ...(filled && {
+                fill: ink(`color-mix(in srgb, ${colour(l.place)} 14%, transparent)`),
+                fillTo: 0,
+              }),
               width: 2,
               spanGaps: true,
               // It stays as it is until it says otherwise.
@@ -164,7 +179,7 @@ export function Chart({
       plot.destroy();
       made.current = undefined;
     };
-  }, [shape, range.from, range.to, height, theme, onoff]);
+  }, [shape, range.from, range.to, height, theme, onoff, filled]);
 
   const made = useRef<uPlot>(undefined);
   useEffect(() => made.current?.setData(data), [data]);

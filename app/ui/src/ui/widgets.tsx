@@ -3,7 +3,7 @@
 
 // The charts of a dashboard, and choosing them.
 
-import { ChartColumn, ChartLine, CircleGauge, Hash, Table2 } from "lucide-react";
+import { ChartArea, ChartColumn, ChartLine, CircleGauge, Hash, Table2 } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 import * as msg from "../api/messages";
 import { To, useRecords } from "../lib/app";
@@ -25,6 +25,7 @@ import { Picker } from "./picker";
 
 export const KINDS: Record<WidgetKind, { name: string; about: string; icon: typeof Hash }> = {
   line: { name: "Line chart", about: "Values over time", icon: ChartLine },
+  area: { name: "Area chart", about: "Amounts over time, from zero", icon: ChartArea },
   bar: { name: "Bar chart", about: "The latest of each device", icon: ChartColumn },
   value: { name: "Value", about: "One number, the latest", icon: Hash },
   gauge: { name: "Gauge", about: "The latest, on a scale", icon: CircleGauge },
@@ -79,13 +80,14 @@ export const WidgetView = memo(function WidgetView({
       l => (!w.measurement || nameOfLine(l) === w.measurement) && (!w.device || l.device === w.device),
     );
   }, [recent.data, w.measurement, w.device]);
+  const overTime = w.type === "line" || w.type === "area";
   const cut = (recent.data?.total ?? 0) > (recent.data?.messages.length ?? 0);
   const drawn = all.slice(0, MOST_LINES);
-  const full = useFull(channel?.id ?? "", drawn, range, cut && w.type === "line");
+  const full = useFull(channel?.id ?? "", drawn, range, cut && overTime);
   const name = useDeviceNames(all.map(l => l.device));
   const title = titleOf(w, channel?.name);
   const unit = all[0]?.unit;
-  const room = w.type === "line" ? MOST_LINES : w.type === "bar" ? MOST_BARS : all.length;
+  const room = overTime ? MOST_LINES : w.type === "bar" ? MOST_BARS : all.length;
 
   const latest = all
     .map(l => ({ line: l, last: l.points.at(-1) as msg.Point }))
@@ -102,8 +104,10 @@ export const WidgetView = memo(function WidgetView({
     if (!newest) return <Empty tight title="No messages in this time." />;
     switch (w.type) {
       case "line":
+      case "area":
         return (
           <Chart
+            filled={w.type === "area"}
             title={title}
             unit={unit}
             onoff={all[0]?.onoff}
@@ -188,7 +192,7 @@ export const WidgetView = memo(function WidgetView({
   };
   return (
     <section className="card widget">
-      {(w.type !== "line" || !all.length) && (
+      {(!overTime || !all.length) && (
         <h3>
           <span className="cut">{title}</span>
           {w.type === "bar" && unit && <span className="soft">{unit}</span>}
