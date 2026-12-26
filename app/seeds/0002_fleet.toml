@@ -1,0 +1,34 @@
+# Copyright (c) Abstract Machines
+# SPDX-License-Identifier: Apache-2.0
+
+# Enough meters to page, search and filter through. They sit behind gateways
+# and have no credentials, so they are no members: nothing signs in as them.
+
+[[generate]]
+model = "Device"
+count = 240
+[generate.fields]
+tenant = 1
+name = "meter-{n}"
+external_id = "WM-2026-S.{n}"
+deviceTypeVersion = [51, 51, 50]
+isGateway = false
+tags = ["water", "water,indoor", "water,outdoor"]
+
+[[generate]]
+model = "GroupDevice"
+each = "device"
+count = 1
+only_new = true
+[generate.fields]
+workspace = 1
+group = [75, 76, 77]
+
+[[generate]]
+model = "GatewayLink"
+each = "device"
+count = 1
+only_new = true
+[generate.fields]
+workspace = 1
+gateway = [100, 101]

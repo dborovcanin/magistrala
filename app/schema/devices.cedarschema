@@ -1,0 +1,69 @@
+// Copyright (c) Abstract Machines
+// SPDX-License-Identifier: Apache-2.0
+
+entity DeviceTypeStatus enum ["active", "deprecated", "disabled"];
+entity DeviceTypeVersionStatus enum ["draft", "active", "deprecated"];
+
+// What a class of devices measures and which commands it takes. A type is
+// retired through its status: devices keep pointing at it.
+entity DeviceType in [Workspace] {
+  workspace: Workspace,
+  @unique @pattern("^[a-z0-9][a-z0-9._-]{0,63}$") key: String,
+  @search @length("1,254") name: String,
+  @search @length("0,1024") description?: String,
+  @default("active") status: DeviceTypeStatus,
+  @created createdAt?: Long,
+  @updated updatedAt?: Long,
+};
+
+// One published revision of a type. What it declares never changes, so a new
+// version never invalidates devices in the field.
+@unique("deviceType, version")
+entity DeviceTypeVersion in [Workspace, DeviceType] {
+  workspace: Workspace,
+  @on_delete("cascade") deviceType: DeviceType,
+  version: Long,
+  // {"measurements": [...], "commands": [...]}
+  @type("json") capabilities: String,
+  @default("active") status: DeviceTypeVersionStatus,
+  @created createdAt?: Long,
+};
+
+// A thing that produces or takes data. Atom keeps its name, status and
+// credentials, and `external_id`: the serial, unique in the workspace, which is
+// what messages carry. Credentials are optional: a meter behind a gateway has
+// none.
+entity Device in [Group] {
+  @search external_id?: String,
+  @through("GroupDevice") groups: Set<Group>,
+  deviceTypeVersion?: DeviceTypeVersion,
+  // Publishes for devices that cannot reach the platform themselves. A device
+  // that has taken on a second job, not a kind of its own.
+  @default("false") isGateway: Bool,
+  @through("GatewayLink") gateways: Set<Device>,
+  @search @length("0,1024") tags?: String,
+  @type("json") metadata?: String,
+};
+
+// What is in a group, from the group's side.
+@unique("group, device")
+@indexes("device, group")
+entity GroupDevice in [Workspace, Group] {
+  workspace: Workspace,
+  @on_delete("cascade") group: Group,
+  device: Device,
+};
+
+// The device can be reached through the gateway. A fact about transport: it
+// gives nobody access to anything. A device has none, one or many.
+@unique("device, gateway")
+@indexes("gateway, device")
+entity GatewayLink in [Workspace] {
+  workspace: Workspace,
+  device: Device,
+  gateway: Device,
+  // Where the device is on the gateway's own bus, such as {"modbus_unit": 7}.
+  // Magistrala stores and compares it, and never reads it.
+  @type("json") address?: String,
+  @created createdAt?: Long,
+};

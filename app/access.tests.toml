@@ -1,0 +1,788 @@
+# Copyright (c) Abstract Machines
+# SPDX-License-Identifier: Apache-2.0
+
+# Who may do what with the demo data of seeds/0001_demo.toml: a water utility
+# whose customers see only their own meters. Workspace 2 proves isolation.
+seeds = true
+now = 1790000000
+
+# ---- Customers see their own meters ----
+
+[[case]]
+caller = "human:15" # carla
+tenant = 1
+model = "Device"
+id = 110
+action = "read"
+expect = true
+why = "the hotel is given its meters as a team"
+
+[[case]]
+caller = "human:16" # hugo
+tenant = 1
+model = "Device"
+id = 111
+action = "read_messages"
+expect = true
+why = "whoever is in the team sees the same"
+
+[[case]]
+caller = "human:15" # carla
+tenant = 1
+model = "Device"
+id = 112
+action = "read"
+expect = false
+why = "the mall is another customer"
+
+[[case]]
+caller = "human:15" # carla
+tenant = 1
+model = "Device"
+id = 112
+action = "read_messages"
+expect = false
+why = "another customer's readings stay theirs"
+
+[[case]]
+caller = "human:15" # carla
+tenant = 1
+model = "Device"
+id = 100
+action = "read"
+expect = false
+why = "sharing a meter does not share its gateway"
+
+[[case]]
+caller = "human:15" # carla
+tenant = 1
+model = "Device"
+id = 110
+action = "update"
+expect = false
+why = "a customer changes nothing"
+
+[[case]]
+caller = "human:15" # carla
+tenant = 1
+model = "Device"
+id = 110
+action = "read_alarms"
+expect = true
+why = "alarms follow the meter"
+
+[[case]]
+caller = "human:15" # carla
+tenant = 1
+model = "Device"
+id = 110
+action = "handle_alarms"
+expect = false
+why = "a customer does not handle alarms"
+
+[[case]]
+caller = "human:17" # bruno
+tenant = 1
+model = "Device"
+id = 112
+action = "read_messages"
+expect = true
+why = "the mall sees its own meter"
+
+[[case]]
+caller = "human:18" # gina
+tenant = 1
+model = "Device"
+id = 110
+action = "read"
+expect = false
+why = "a guest who was given nothing sees nothing"
+
+[[list]]
+caller = "human:15" # carla
+tenant = 1
+model = "Device"
+expect = [110, 111]
+why = "the list has the hotel meters and no hint of others"
+
+[[list]]
+caller = "human:18" # gina
+tenant = 1
+model = "Device"
+expect = []
+why = "nothing shared, nothing listed"
+
+[[list]]
+caller = "human:15" # carla
+tenant = 1
+model = "Device"
+search = "A.001"
+expect = [110]
+why = "a customer finds a meter by its serial"
+
+[[list]]
+caller = "human:15" # carla
+tenant = 1
+model = "Group"
+expect = [72]
+why = "the building the meter is also in is not the hotel's to see"
+
+[[list]]
+caller = "human:15" # carla
+tenant = 1
+model = "GatewayLink"
+expect = []
+why = "how the meters are reached is not for customers"
+
+# ---- Channels: history is not the live feed ----
+
+[[case]]
+caller = "human:15" # carla
+tenant = 1
+model = "Channel"
+id = 200
+action = "read_messages"
+expect = true
+why = "the readers then keep to the hotel's meters"
+
+[[case]]
+caller = "human:15" # carla
+tenant = 1
+model = "Channel"
+id = 200
+action = "subscribe"
+expect = false
+why = "subscribing would show every customer"
+
+[[case]]
+caller = "human:15" # carla
+tenant = 1
+model = "Channel"
+id = 200
+action = "publish"
+expect = false
+why = "a customer sends nothing"
+
+[[case]]
+caller = "human:15" # carla
+tenant = 1
+model = "Workspace"
+id = 1
+action = "read_messages"
+expect = false
+why = "only with this are all rows returned"
+
+[[case]]
+caller = "human:12" # vera
+tenant = 1
+model = "Workspace"
+id = 1
+action = "read_messages"
+expect = true
+why = "a viewer sees all rows, unregistered meters too"
+
+[[case]]
+caller = "human:15" # carla
+tenant = 1
+model = "Channel"
+id = 200
+action = "read"
+field = "publishers"
+expect = false
+why = "who else publishes is not a customer's to see"
+
+[[case]]
+caller = "human:12" # vera
+tenant = 1
+model = "Channel"
+id = 200
+action = "read"
+field = "publishers"
+expect = true
+why = "viewers see who is connected"
+
+[[case]]
+caller = "service:30" # billing
+tenant = 1
+model = "Channel"
+id = 200
+action = "subscribe"
+expect = true
+why = "billing was given the live feed"
+
+[[case]]
+caller = "service:30" # billing
+tenant = 1
+model = "Channel"
+id = 201
+action = "subscribe"
+expect = false
+why = "and of that channel only"
+
+# ---- Devices and the broker ----
+
+[[case]]
+caller = "device:100" # gw-north
+tenant = 1
+model = "Channel"
+id = 200
+action = "publish"
+expect = true
+why = "the gateway is connected as a publisher"
+
+[[case]]
+caller = "device:100" # gw-north
+tenant = 1
+model = "Channel"
+id = 200
+action = "subscribe"
+expect = false
+why = "connecting is by direction"
+
+[[case]]
+caller = "device:100" # gw-north
+tenant = 1
+model = "Channel"
+id = 201
+action = "subscribe"
+expect = true
+why = "it takes commands"
+
+[[case]]
+caller = "device:100" # gw-north
+tenant = 1
+model = "Channel"
+id = 201
+action = "publish"
+expect = false
+why = "and does not send them"
+
+[[case]]
+caller = "device:100" # gw-north
+tenant = 1
+model = "Channel"
+id = 202
+action = "publish"
+expect = false
+why = "the channel is disabled"
+
+[[case]]
+caller = "human:10" # ada
+tenant = 1
+model = "Channel"
+id = 202
+action = "publish"
+expect = false
+why = "for admins too"
+
+[[case]]
+caller = "device:110" # meter-aurora-1
+tenant = 1
+model = "Channel"
+id = 200
+action = "publish"
+expect = false
+why = "a meter that is not connected does not publish"
+
+[[case]]
+caller = "device:100" # gw-north
+tenant = 1
+model = "Channel"
+id = 203
+action = "publish"
+expect = false
+why = "a channel of another workspace"
+
+[[case]]
+caller = "device:100" # gw-north
+tenant = 1
+model = "Device"
+id = 100
+action = "read"
+expect = true
+why = "a device sees itself"
+
+[[case]]
+caller = "device:100" # gw-north
+tenant = 1
+model = "Device"
+id = 110
+action = "read"
+expect = false
+why = "reaching a meter gives no access to it"
+
+[[case]]
+caller = "device:100" # gw-north
+tenant = 1
+model = "GatewayLink"
+id = 130
+action = "read"
+expect = true
+why = "a gateway learns which meters it is to hear"
+
+[[case]]
+caller = "device:100" # gw-north
+tenant = 1
+model = "GatewayLink"
+id = 133
+action = "read"
+expect = false
+why = "and not those of another gateway"
+
+[[case]]
+caller = "device:100" # gw-north
+tenant = 1
+model = "Channel"
+id = 200
+action = "update"
+field = "publishers"
+expect = false
+why = "a device does not connect itself"
+
+# ---- The field ----
+
+[[case]]
+caller = "human:13" # tom
+tenant = 1
+model = "Device"
+id = 113
+action = "update"
+expect = true
+why = "a technician services the devices of the site"
+
+[[case]]
+caller = "human:13" # tom
+tenant = 1
+model = "Device"
+id = 113
+action = "manage_credentials"
+expect = true
+why = "and gives them keys"
+
+[[case]]
+caller = "human:13" # tom
+tenant = 1
+model = "Device"
+id = 113
+action = "read_messages"
+expect = false
+why = "servicing a device is not reading its data"
+
+[[case]]
+caller = "human:13" # tom
+tenant = 1
+model = "Device"
+id = 110
+action = "update"
+expect = true
+why = "building 5 is in the north site"
+
+[[case]]
+caller = "human:13" # tom
+tenant = 1
+model = "Device"
+id = 112
+action = "update"
+expect = false
+why = "the mall is not"
+
+[[case]]
+caller = "human:13" # tom
+tenant = 1
+model = "Device"
+id = 113
+action = "update"
+field = "groups"
+expect = false
+why = "moving a device would share it"
+
+[[case]]
+caller = "human:13" # tom
+tenant = 1
+model = "Rule"
+id = 300
+action = "handle_alarms"
+expect = true
+why = "they are on call for leaks"
+
+[[case]]
+caller = "human:13" # tom
+tenant = 1
+model = "Rule"
+id = 300
+action = "update"
+expect = false
+why = "and does not change the rule"
+
+[[case]]
+caller = "human:14" # mila
+tenant = 1
+model = "Channel"
+id = 201
+action = "publish"
+expect = true
+why = "who runs the site sends its commands"
+
+[[case]]
+caller = "human:14" # mila
+tenant = 1
+model = "Channel"
+id = 201
+action = "update"
+expect = true
+why = "and sets up its channels"
+
+[[case]]
+caller = "human:14" # mila
+tenant = 1
+model = "Channel"
+id = 201
+action = "update"
+field = "publishers"
+expect = false
+why = "connecting devices is for operators"
+
+[[case]]
+caller = "human:14" # mila
+tenant = 1
+model = "Group"
+id = 71
+action = "update"
+expect = true
+why = "a manager runs the groups of the site"
+
+[[case]]
+caller = "human:14" # mila
+tenant = 1
+model = "Group"
+id = 71
+action = "update"
+field = "parent"
+expect = false
+why = "and moves none out of it"
+
+[[case]]
+caller = "human:14" # mila
+tenant = 1
+model = "Group"
+id = 70
+action = "manage_access"
+expect = false
+why = "what is given is not passed on"
+
+# ---- Roles ----
+
+[[case]]
+caller = "human:12" # vera
+tenant = 1
+model = "Device"
+id = 112
+action = "read"
+expect = true
+why = "viewers see the whole fleet"
+
+[[case]]
+caller = "human:12" # vera
+tenant = 1
+model = "Device"
+id = 112
+action = "update"
+expect = false
+why = "and change nothing"
+
+[[case]]
+caller = "human:12" # vera
+tenant = 1
+model = "Channel"
+id = 200
+action = "subscribe"
+expect = true
+why = "they may follow it live"
+
+[[case]]
+caller = "human:12" # vera
+tenant = 1
+model = "Channel"
+id = 200
+action = "publish"
+expect = false
+why = "and not send"
+
+[[case]]
+caller = "human:12" # vera
+tenant = 1
+model = "Workspace"
+id = 1
+action = "manage_enrollments"
+expect = false
+why = "enrollments hold keys"
+
+[[case]]
+caller = "human:11" # otto
+tenant = 1
+model = "Device"
+id = 112
+action = "delete"
+expect = true
+why = "operators run the fleet"
+
+[[case]]
+caller = "human:11" # otto
+tenant = 1
+model = "Device"
+id = 112
+action = "manage_access"
+expect = true
+why = "and share it"
+
+[[case]]
+caller = "human:11" # otto
+tenant = 1
+model = "Channel"
+id = 200
+action = "update"
+field = "publishers"
+expect = true
+why = "and connect devices"
+
+[[case]]
+caller = "human:11" # otto
+tenant = 1
+model = "Workspace"
+id = 1
+action = "manage_enrollments"
+expect = true
+why = "and enroll them"
+
+[[case]]
+caller = "human:11" # otto
+tenant = 1
+model = "Workspace"
+id = 1
+action = "manage_members"
+expect = false
+why = "people are for admins"
+
+[[case]]
+caller = "human:11" # otto
+tenant = 1
+model = "Team"
+id = 60
+action = "update"
+field = "members"
+expect = false
+why = "and so are teams"
+
+[[case]]
+caller = "human:10" # ada
+tenant = 1
+model = "Workspace"
+id = 1
+action = "manage_members"
+expect = true
+why = "admins run the workspace"
+
+[[case]]
+caller = "human:10" # ada
+tenant = 1
+model = "TeamMember"
+id = 65
+action = "create"
+expect = true
+why = "and say who is in a team"
+
+[[case]]
+caller = "human:10" # ada
+tenant = 1
+model = "Team"
+id = 60
+action = "update"
+field = "members"
+expect = false
+why = "one person at a time, where the rule sees who it is"
+
+[[case]]
+caller = "human:11" # otto
+tenant = 1
+model = "TeamMember"
+id = 65
+action = "create"
+expect = false
+why = "operators share with teams, and do not fill them"
+
+[[case]]
+caller = "human:11" # otto
+tenant = 1
+model = "Workspace"
+id = 1
+action = "update"
+expect = false
+why = "Atom would let them delete any service of the workspace"
+
+[[case]]
+caller = "human:10" # ada
+tenant = 1
+model = "Human"
+id = 15
+action = "manage_credentials"
+expect = false
+why = "an admin cannot sign in as someone else"
+
+[[case]]
+caller = "human:20" # nora
+tenant = 1
+model = "Device"
+id = 110
+action = "read"
+expect = false
+why = "an admin of another workspace is nobody here"
+
+[[case]]
+caller = "human:20" # nora
+tenant = 2
+model = "Device"
+id = 120
+action = "read"
+expect = true
+why = "the same serial in another workspace is another device"
+
+# ---- Gateways and device types ----
+
+[[case]]
+caller = "human:11" # otto
+tenant = 1
+model = "GatewayLink"
+id = 130
+action = "create"
+expect = true
+why = "a meter is reached through a gateway"
+
+[[case]]
+caller = "human:11" # otto
+tenant = 1
+model = "GatewayLink"
+id = 130
+action = "update"
+field = "gateway"
+expect = false
+why = "a link is replaced, not turned around"
+
+[[case]]
+caller = "human:11" # otto
+tenant = 1
+model = "DeviceTypeVersion"
+id = 51
+action = "update"
+field = "capabilities"
+expect = false
+why = "what a version declares is final"
+
+[[case]]
+caller = "human:11" # otto
+tenant = 1
+model = "DeviceTypeVersion"
+id = 51
+action = "update"
+field = "status"
+expect = true
+why = "its status is not"
+
+[[case]]
+caller = "human:15" # carla
+tenant = 1
+model = "DeviceTypeVersion"
+id = 51
+action = "read"
+expect = true
+why = "a customer sees what their meter measures"
+
+# ---- Reports and dashboards ----
+
+[[case]]
+caller = "human:15" # carla
+tenant = 1
+model = "Report"
+id = 310
+action = "generate"
+expect = true
+why = "the report was shared with them"
+
+[[case]]
+caller = "human:16" # hugo
+tenant = 1
+model = "Report"
+id = 310
+action = "read"
+expect = false
+why = "with them, and not with their team"
+
+[[case]]
+caller = "human:15" # carla
+tenant = 1
+model = "Dashboard"
+id = 321
+action = "update"
+expect = true
+why = "it is hers"
+
+[[case]]
+caller = "human:12" # vera
+tenant = 1
+model = "Dashboard"
+id = 321
+action = "read"
+expect = false
+why = "and private until they share it"
+
+[[case]]
+caller = "human:12" # vera
+tenant = 1
+model = "Dashboard"
+id = 320
+action = "read"
+expect = true
+why = "this one is shared"
+
+[[case]]
+caller = "human:12" # vera
+tenant = 1
+model = "Dashboard"
+id = 320
+action = "update"
+expect = false
+why = "to look at"
+
+[[case]]
+caller = "human:15" # carla
+tenant = 1
+model = "Dashboard"
+id = 320
+action = "read"
+expect = false
+why = "a guest needs a grant"
+
+[[case]]
+caller = "human:10" # ada
+tenant = 1
+model = "Dashboard"
+id = 321
+action = "delete"
+expect = true
+why = "admins look after what people leave behind"
+
+[[case]]
+caller = "human:10" # ada
+tenant = 1
+model = "Dashboard"
+id = 321
+action = "update"
+field = "owner"
+expect = false
+why = "and do not take it as their own"
+
+[[list]]
+caller = "human:12" # vera
+tenant = 1
+model = "Dashboard"
+expect = [320, 322]
+why = "their own, and what is shared"

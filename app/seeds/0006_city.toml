@@ -1,0 +1,504 @@
+# Copyright (c) Abstract Machines
+# SPDX-License-Identifier: Apache-2.0
+
+# A city, for trying things at size: some 1,150 sensors here, and 1,200 street
+# lights in the next file. Sensors are heard by gateways, one kind by each.
+# Every sensor is in a group for its kind inside its district; contractors get
+# groups across districts.
+
+[fixtures]
+Workspace = [
+  { id = 3, name = "Adria Smart City" },
+]
+
+Human = [
+  { id = 1000, name = "dana", tenant = 3 },   # admin
+  { id = 1001, name = "leo", tenant = 3 },    # operator
+  { id = 1002, name = "iris", tenant = 3 },   # viewer
+  { id = 1003, name = "marko", tenant = 3 },  # a guest: manager of the harbour
+  { id = 1004, name = "petra", tenant = 3 },  # a guest: technician, by her team
+  { id = 1005, name = "luka", tenant = 3 },   # a guest: sees his building
+  { id = 1006, name = "sana", tenant = 3 },   # a guest: air quality, and one dashboard
+  { id = 1007, name = "bo", tenant = 3 },     # a guest who was given nothing
+]
+
+ServiceAccount = [
+  { id = 1090, name = "open-data-portal", tenant = 3 },
+]
+
+DeviceType = [
+  { id = 400, workspace = 3, key = "street-light", name = "Street Light", description = "A lamp that says what it uses, and can be dimmed." },
+  { id = 401, workspace = 3, key = "air-quality", name = "Air Quality Station", description = "Particles, gases, temperature and humidity." },
+  { id = 402, workspace = 3, key = "parking-sensor", name = "Parking Sensor", description = "Whether a car stands on one place." },
+  { id = 403, workspace = 3, key = "smart-bin", name = "Smart Bin", description = "How full a bin is, and whether it burns." },
+  { id = 404, workspace = 3, key = "traffic-counter", name = "Traffic Counter", description = "Vehicles and their speed on one lane." },
+  { id = 405, workspace = 3, key = "energy-meter", name = "Energy Meter", description = "Energy and power of a building." },
+  { id = 406, workspace = 3, key = "lora-gateway", name = "LoRaWAN Gateway", description = "Hears sensors and publishes for them." },
+]
+
+DeviceTypeVersion = [
+  { id = 500, workspace = 3, deviceType = 400, version = 1, capabilities = '{"measurements":[{"name":"lamp_on","type":"boolean","access":"read"},{"name":"brightness","type":"number","unit":"%","access":"read","min":10,"max":100},{"name":"power","type":"number","unit":"W","access":"read","min":15,"max":120},{"name":"energy","type":"number","unit":"kWh","access":"read"}],"commands":[{"name":"set_brightness","description":"Dim or brighten the lamp.","params":{"percent":"integer"}}]}' },
+  { id = 501, workspace = 3, deviceType = 401, version = 1, capabilities = '{"measurements":[{"name":"pm25","type":"number","unit":"ug/m3","access":"read","min":2,"max":45},{"name":"pm10","type":"number","unit":"ug/m3","access":"read","min":5,"max":80},{"name":"co2","type":"number","unit":"ppm","access":"read","min":400,"max":1100},{"name":"no2","type":"number","unit":"ug/m3","access":"read","min":5,"max":90},{"name":"temperature","type":"number","unit":"Cel","access":"read","min":-4,"max":31},{"name":"humidity","type":"number","unit":"%RH","access":"read","min":30,"max":95}]}' },
+  { id = 502, workspace = 3, deviceType = 402, version = 1, capabilities = '{"measurements":[{"name":"occupied","type":"boolean","access":"read"},{"name":"battery","type":"number","unit":"%","access":"read","min":0,"max":100}]}' },
+  { id = 503, workspace = 3, deviceType = 403, version = 1, capabilities = '{"measurements":[{"name":"fill_level","type":"number","unit":"%","access":"read","min":0,"max":100},{"name":"temperature","type":"number","unit":"Cel","access":"read","min":2,"max":38},{"name":"battery","type":"number","unit":"%","access":"read","min":0,"max":100}]}' },
+  { id = 504, workspace = 3, deviceType = 404, version = 1, capabilities = '{"measurements":[{"name":"vehicles_per_hour","type":"number","unit":"1/h","access":"read","min":0,"max":1800},{"name":"average_speed","type":"number","unit":"km/h","access":"read","min":12,"max":75}]}' },
+  { id = 505, workspace = 3, deviceType = 405, version = 1, capabilities = '{"measurements":[{"name":"energy","type":"number","unit":"kWh","access":"read"},{"name":"power","type":"number","unit":"W","access":"read","min":800,"max":24000},{"name":"voltage","type":"number","unit":"V","access":"read","min":224,"max":236}]}' },
+  { id = 506, workspace = 3, deviceType = 406, version = 1, capabilities = '{"measurements":[{"name":"uptime","type":"number","unit":"s","access":"read"},{"name":"rssi","type":"number","unit":"dBm","access":"read"}]}' },
+  # The next one, not in the field yet.
+  { id = 510, workspace = 3, deviceType = 400, version = 2, status = "draft", capabilities = '{"measurements":[{"name":"lamp_on","type":"boolean","access":"read"},{"name":"brightness","type":"number","unit":"%","access":"read","min":0,"max":100},{"name":"power","type":"number","unit":"W","access":"read","min":10,"max":90},{"name":"energy","type":"number","unit":"kWh","access":"read"},{"name":"lamp_temperature","type":"number","unit":"Cel","access":"read","min":5,"max":70}],"commands":[{"name":"set_brightness","description":"Dim or brighten the lamp.","params":{"percent":"integer"}}]}' },
+]
+
+Team = [
+  { id = 610, workspace = 3, name = "BrightCo", description = "Contractor: keeps the lights on" },
+  { id = 611, workspace = 3, name = "Clean City", description = "Contractor: empties the bins" },
+  { id = 612, workspace = 3, name = "Parking wardens" },
+  { id = 613, workspace = 3, name = "Traffic office" },
+  { id = 614, workspace = 3, name = "Environment office", description = "Reads the air" },
+  { id = 615, workspace = 3, name = "Mayor's office", description = "Looks at dashboards" },
+]
+
+TeamMember = [
+  { id = 616, workspace = 3, team = 610, person = 1004 },
+]
+
+Group = [
+  { id = 700, workspace = 3, name = "Old Town", tags = "district" },
+  { id = 701, workspace = 3, parent = 700, name = "Old Town, lighting", tags = "lighting" },
+  { id = 702, workspace = 3, parent = 700, name = "Old Town, parking", tags = "parking" },
+  { id = 703, workspace = 3, parent = 700, name = "Old Town, air", tags = "air" },
+  { id = 704, workspace = 3, parent = 700, name = "Old Town, waste", tags = "waste" },
+  { id = 705, workspace = 3, parent = 700, name = "Old Town, traffic", tags = "traffic" },
+  { id = 706, workspace = 3, parent = 700, name = "Old Town, buildings", tags = "buildings" },
+  { id = 710, workspace = 3, name = "Harbour", tags = "district" },
+  { id = 711, workspace = 3, parent = 710, name = "Harbour, lighting", tags = "lighting" },
+  { id = 712, workspace = 3, parent = 710, name = "Harbour, parking", tags = "parking" },
+  { id = 713, workspace = 3, parent = 710, name = "Harbour, air", tags = "air" },
+  { id = 714, workspace = 3, parent = 710, name = "Harbour, waste", tags = "waste" },
+  { id = 715, workspace = 3, parent = 710, name = "Harbour, traffic", tags = "traffic" },
+  { id = 716, workspace = 3, parent = 710, name = "Harbour, buildings", tags = "buildings" },
+  { id = 720, workspace = 3, name = "Riverside", tags = "district" },
+  { id = 721, workspace = 3, parent = 720, name = "Riverside, lighting", tags = "lighting" },
+  { id = 722, workspace = 3, parent = 720, name = "Riverside, parking", tags = "parking" },
+  { id = 723, workspace = 3, parent = 720, name = "Riverside, air", tags = "air" },
+  { id = 724, workspace = 3, parent = 720, name = "Riverside, waste", tags = "waste" },
+  { id = 725, workspace = 3, parent = 720, name = "Riverside, traffic", tags = "traffic" },
+  { id = 726, workspace = 3, parent = 720, name = "Riverside, buildings", tags = "buildings" },
+  { id = 730, workspace = 3, name = "University", tags = "district" },
+  { id = 731, workspace = 3, parent = 730, name = "University, lighting", tags = "lighting" },
+  { id = 732, workspace = 3, parent = 730, name = "University, parking", tags = "parking" },
+  { id = 733, workspace = 3, parent = 730, name = "University, air", tags = "air" },
+  { id = 734, workspace = 3, parent = 730, name = "University, waste", tags = "waste" },
+  { id = 735, workspace = 3, parent = 730, name = "University, traffic", tags = "traffic" },
+  { id = 736, workspace = 3, parent = 730, name = "University, buildings", tags = "buildings" },
+  { id = 740, workspace = 3, name = "Airport", tags = "district" },
+  { id = 741, workspace = 3, parent = 740, name = "Airport, lighting", tags = "lighting" },
+  { id = 742, workspace = 3, parent = 740, name = "Airport, parking", tags = "parking" },
+  { id = 743, workspace = 3, parent = 740, name = "Airport, air", tags = "air" },
+  { id = 744, workspace = 3, parent = 740, name = "Airport, waste", tags = "waste" },
+  { id = 745, workspace = 3, parent = 740, name = "Airport, traffic", tags = "traffic" },
+  { id = 746, workspace = 3, parent = 740, name = "Airport, buildings", tags = "buildings" },
+  { id = 750, workspace = 3, name = "Industrial Zone", tags = "district" },
+  { id = 751, workspace = 3, parent = 750, name = "Industrial Zone, lighting", tags = "lighting" },
+  { id = 752, workspace = 3, parent = 750, name = "Industrial Zone, parking", tags = "parking" },
+  { id = 753, workspace = 3, parent = 750, name = "Industrial Zone, air", tags = "air" },
+  { id = 754, workspace = 3, parent = 750, name = "Industrial Zone, waste", tags = "waste" },
+  { id = 755, workspace = 3, parent = 750, name = "Industrial Zone, traffic", tags = "traffic" },
+  { id = 756, workspace = 3, parent = 750, name = "Industrial Zone, buildings", tags = "buildings" },
+  { id = 780, workspace = 3, name = "All street lights", description = "What BrightCo looks after", tags = "contractor" },
+  { id = 781, workspace = 3, name = "All bins", description = "What Clean City looks after", tags = "contractor" },
+  { id = 782, workspace = 3, name = "All air stations", tags = "open-data" },
+  { id = 783, workspace = 3, parent = 706, name = "Town Hall", description = "One building, floor by floor", tags = "building" },
+  { id = 784, workspace = 3, parent = 783, name = "Town Hall, ground floor", tags = "building" },
+  { id = 785, workspace = 3, parent = 783, name = "Town Hall, first floor", tags = "building" },
+]
+
+Device = [
+  { id = 1300, tenant = 3, name = "lora-parking-1", external_id = "LG-P-1", isGateway = true, deviceTypeVersion = 506, tags = "gateway" },
+  { id = 1301, tenant = 3, name = "lora-parking-2", external_id = "LG-P-2", isGateway = true, deviceTypeVersion = 506, tags = "gateway" },
+  { id = 1302, tenant = 3, name = "lora-air-1", external_id = "LG-A-1", isGateway = true, deviceTypeVersion = 506, tags = "gateway" },
+  { id = 1303, tenant = 3, name = "lora-waste-1", external_id = "LG-W-1", isGateway = true, deviceTypeVersion = 506, tags = "gateway" },
+  { id = 1304, tenant = 3, name = "lora-waste-2", external_id = "LG-W-2", isGateway = true, deviceTypeVersion = 506, tags = "gateway" },
+  { id = 1305, tenant = 3, name = "lora-traffic-1", external_id = "LG-T-1", isGateway = true, deviceTypeVersion = 506, tags = "gateway" },
+  { id = 1306, tenant = 3, name = "meter-concentrator-1", external_id = "LG-E-1", isGateway = true, deviceTypeVersion = 506, tags = "gateway" },
+  { id = 1310, tenant = 3, name = "air-cathedral", external_id = "AQ-CATHEDRAL", isGateway = false, deviceTypeVersion = 501, groups = [703, 782], gateways = [1302], tags = "air" },
+  { id = 1311, tenant = 3, name = "air-port", external_id = "AQ-PORT", isGateway = false, deviceTypeVersion = 501, groups = [713, 782], gateways = [1302], tags = "air" },
+  { id = 1312, tenant = 3, name = "traffic-bridge", external_id = "TC-BRIDGE", isGateway = false, deviceTypeVersion = 504, groups = [725], gateways = [1305], tags = "traffic" },
+  { id = 1313, tenant = 3, name = "meter-town-hall-0", external_id = "EM-TH-0", isGateway = false, deviceTypeVersion = 505, groups = [784], gateways = [1306], tags = "energy" },
+  { id = 1314, tenant = 3, name = "meter-town-hall-1", external_id = "EM-TH-1", isGateway = false, deviceTypeVersion = 505, groups = [785], gateways = [1306], tags = "energy" },
+  { id = 1315, tenant = 3, name = "bin-market", external_id = "SB-MARKET", isGateway = false, deviceTypeVersion = 503, groups = [704, 781], gateways = [1303], tags = "waste" },
+  # Broken: no serial, no type, in no group.
+  { id = 1320, tenant = 3, name = "unknown box", isGateway = false },
+]
+
+Channel = [
+  { id = 800, workspace = 3, name = "Parking", route = "parking", enabled = true, description = "Every place in the city", publishers = [1300, 1301], subscribers = [] },
+  { id = 801, workspace = 3, name = "Air", route = "air", enabled = true, description = "Every ten minutes, for everybody to see", groups = [782], publishers = [1302], subscribers = [] },
+  { id = 802, workspace = 3, name = "Waste", route = "waste", enabled = true, groups = [781], publishers = [1303, 1304], subscribers = [] },
+  { id = 803, workspace = 3, name = "Traffic", route = "traffic", enabled = true, publishers = [1305], subscribers = [] },
+  { id = 804, workspace = 3, name = "Buildings", route = "buildings", enabled = true, description = "Meters of what the city owns", groups = [783], publishers = [1306], subscribers = [] },
+  { id = 805, workspace = 3, name = "Gateway health", route = "gateways", enabled = true, publishers = [1300, 1301, 1302, 1303, 1304, 1305, 1306], subscribers = [] },
+  { id = 806, workspace = 3, name = "Gateway commands", route = "gateways.commands", enabled = true, publishers = [], subscribers = [1300, 1301, 1302, 1303, 1304, 1305, 1306] },
+  { id = 807, workspace = 3, name = "Street lights", route = "lights", enabled = true, description = "1,200 lamps, each for itself", groups = [780], publishers = [], subscribers = [] },
+  { id = 808, workspace = 3, name = "Light commands", route = "lights.commands", enabled = true, groups = [780], publishers = [], subscribers = [] },
+  { id = 809, workspace = 3, name = "Trial 2024", enabled = false, description = "Has no route, and is off", publishers = [], subscribers = [] },
+]
+
+Rule = [
+  { id = 820, workspace = 3, name = "Air is bad", enabled = true, input = 801, tags = "health,urgent" },
+  { id = 821, workspace = 3, name = "Bin is full", enabled = true, input = 802, tags = "waste" },
+  { id = 822, workspace = 3, name = "Bin burns", enabled = true, input = 802, tags = "waste,urgent" },
+  { id = 823, workspace = 3, name = "Lamp is out", enabled = true, input = 807, tags = "lighting" },
+  { id = 824, workspace = 3, name = "Lamp burns by day", enabled = true, input = 807, tags = "lighting" },
+  { id = 825, workspace = 3, name = "Traffic jam", enabled = true, input = 803, tags = "traffic" },
+  { id = 826, workspace = 3, name = "Wrong-way driver", enabled = false, input = 803, tags = "traffic,urgent" },
+  { id = 827, workspace = 3, name = "Building uses power at night", enabled = true, input = 804, tags = "energy" },
+  { id = 828, workspace = 3, name = "Voltage out of range", enabled = true, input = 804, tags = "energy,urgent" },
+  { id = 829, workspace = 3, name = "Gateway silent", enabled = true, input = 805, tags = "gateway,urgent" },
+  { id = 830, workspace = 3, name = "Car park almost full", enabled = true, input = 800, tags = "parking" },
+  { id = 831, workspace = 3, name = "Car parked for a week", enabled = false, input = 800, tags = "parking" },
+]
+
+Report = [
+  { id = 840, workspace = 3, name = "Air quality, monthly", description = "For the open data portal", enabled = true },
+  { id = 841, workspace = 3, name = "Energy of public buildings", enabled = true },
+  { id = 842, workspace = 3, name = "Parking use by district", enabled = true },
+  { id = 843, workspace = 3, name = "Bins emptied", description = "What Clean City is paid for", enabled = true },
+  { id = 844, workspace = 3, name = "Lamps replaced", description = "What BrightCo is paid for", enabled = true },
+  { id = 845, workspace = 3, name = "Traffic at peak hours", enabled = true },
+  { id = 846, workspace = 3, name = "Council summary", enabled = false },
+]
+
+Dashboard = [
+  { id = 860, workspace = 3, owner = 1001, name = "City overview", description = "The screen in the control room", tags = "daily", shared = true, layout = '{"widgets":[{"type":"gauge","title":"Particles at the cathedral","channel":"air","measurement":"pm25","device":"AQ-CATHEDRAL","min":0,"max":50},{"type":"value","title":"Temperature at the port","channel":"air","measurement":"temperature","device":"AQ-PORT"},{"type":"gauge","title":"Cars on the bridge","channel":"traffic","measurement":"vehicles_per_hour","device":"TC-BRIDGE","min":0,"max":2000},{"type":"value","title":"Town Hall, ground floor","channel":"buildings","measurement":"power","device":"EM-TH-0"},{"type":"line","title":"Fine particles","channel":"air","measurement":"pm25","width":6},{"type":"line","title":"Traffic","channel":"traffic","measurement":"vehicles_per_hour","width":6},{"type":"bar","title":"Fullest bins","channel":"waste","measurement":"fill_level","width":6},{"type":"bar","title":"Power of buildings","channel":"buildings","measurement":"power","width":6},{"type":"table","title":"What gateways say","channel":"gateways","width":12}]}' },
+  { id = 861, workspace = 3, owner = 1001, name = "Street lights", tags = "lighting", shared = true, layout = '{"widgets":[{"type":"bar","title":"Brightness","channel":"lights","measurement":"brightness","width":6},{"type":"bar","title":"Power","channel":"lights","measurement":"power","width":6},{"type":"line","title":"Power over time","channel":"lights","measurement":"power","width":12}]}' },
+  { id = 862, workspace = 3, owner = 1000, name = "Air, every value", tags = "health", shared = true, layout = '{"widgets":[{"type":"line","title":"PM2.5","channel":"air","measurement":"pm25","width":6},{"type":"line","title":"PM10","channel":"air","measurement":"pm10","width":6},{"type":"line","title":"CO2","channel":"air","measurement":"co2","width":6},{"type":"line","title":"NO2","channel":"air","measurement":"no2","width":6},{"type":"line","title":"Temperature","channel":"air","measurement":"temperature","width":6},{"type":"line","title":"Humidity","channel":"air","measurement":"humidity","width":6}]}' },
+  { id = 863, workspace = 3, owner = 1000, name = "For the mayor", description = "Shared with one team only", tags = "weekly", shared = false, layout = '{"widgets":[{"type":"value","title":"CO2 at the cathedral","channel":"air","measurement":"co2","device":"AQ-CATHEDRAL"},{"type":"value","title":"Speed on the bridge","channel":"traffic","measurement":"average_speed","device":"TC-BRIDGE"},{"type":"line","title":"Traffic","channel":"traffic","measurement":"vehicles_per_hour","width":12}]}' },
+  { id = 864, workspace = 3, owner = 1002, name = "Iris's notes", shared = false, layout = '{"widgets":[]}' },
+  { id = 865, workspace = 3, owner = 1006, name = "Air I breathe", description = "A guest's own", shared = false, layout = '{"widgets":[{"type":"line","title":"Particles","channel":"air","measurement":"pm25","device":"AQ-CATHEDRAL","width":12}]}' },
+  { id = 866, workspace = 3, owner = 1001, name = "A channel that is gone", description = "Its chart says so", shared = true, layout = '{"widgets":[{"type":"line","title":"Nothing","channel":"no-such-channel","measurement":"pm25"},{"type":"gauge","title":"Nothing either","channel":"air","measurement":"no_such_value","device":"AQ-PORT","min":0,"max":10}]}' },
+]
+
+Membership = [
+  { id = 100, workspace = 3, principal = "human:1000", roles = ["admin"] },
+  { id = 101, workspace = 3, principal = "human:1001", roles = ["operator"] },
+  { id = 102, workspace = 3, principal = "human:1002", roles = ["viewer"] },
+  { id = 103, workspace = 3, principal = "human:1003", roles = [] },
+  { id = 104, workspace = 3, principal = "human:1004", roles = [] },
+  { id = 105, workspace = 3, principal = "human:1005", roles = [] },
+  { id = 106, workspace = 3, principal = "human:1006", roles = [] },
+  { id = 107, workspace = 3, principal = "human:1007", roles = [] },
+  { id = 109, workspace = 3, principal = "human:1060", roles = ["viewer"] },
+  { id = 108, workspace = 3, principal = "human:1061", roles = ["admin"] },
+  { id = 112, workspace = 3, principal = "service:1090", roles = [] },
+  { id = 113, workspace = 3, principal = "device:1300", roles = [] },
+  { id = 114, workspace = 3, principal = "device:1301", roles = [] },
+  { id = 115, workspace = 3, principal = "device:1302", roles = [] },
+  { id = 116, workspace = 3, principal = "device:1303", roles = [] },
+  { id = 117, workspace = 3, principal = "device:1304", roles = [] },
+  { id = 118, workspace = 3, principal = "device:1305", roles = [] },
+  { id = 119, workspace = 3, principal = "device:1306", roles = [] },
+]
+
+# ---- What is shared: each kind of grant at least once ----
+
+[[grant]]
+grant = "manager"
+principal = "human:1003"
+resource = "Group:710"
+
+[[grant]]
+grant = "technician"
+principal = "Team:610"
+resource = "Group:780"
+
+[[grant]]
+grant = "technician"
+principal = "Team:611"
+resource = "Group:781"
+
+[[grant]]
+grant = "viewer"
+principal = "human:1005"
+resource = "Group:783"
+
+[[grant]]
+grant = "viewer"
+principal = "human:1006"
+resource = "Group:782"
+
+[[grant]]
+grant = "viewer"
+principal = "Team:614"
+resource = "Group:782"
+
+[[grant]]
+grant = "viewer"
+principal = "human:1005"
+resource = "Group:700"
+
+[[grant]]
+grant = "dashboard_viewer"
+principal = "Team:615"
+resource = "Dashboard:863"
+
+[[grant]]
+grant = "dashboard_editor"
+principal = "human:1003"
+resource = "Dashboard:863"
+
+[[grant]]
+grant = "dashboard_viewer"
+principal = "human:1006"
+resource = "Dashboard:860"
+
+[[grant]]
+grant = "rule_viewer"
+principal = "Team:611"
+resource = "Rule:821"
+
+[[grant]]
+grant = "rule_editor"
+principal = "human:1003"
+resource = "Rule:830"
+
+[[grant]]
+grant = "alarm_handler"
+principal = "Team:610"
+resource = "Rule:823"
+
+[[grant]]
+grant = "report_viewer"
+principal = "Team:614"
+resource = "Report:840"
+
+[[grant]]
+grant = "report_editor"
+principal = "human:1003"
+resource = "Report:842"
+
+[[grant]]
+grant = "publisher"
+principal = "human:1004"
+resource = "Channel:808"
+
+[[grant]]
+grant = "subscriber"
+principal = "service:1090"
+resource = "Channel:801"
+
+# ---- People ----
+
+[[generate]]
+model = "Human"
+count = 150
+fields = { tenant = 3, name = "{first}.{last}{n}" }
+
+[[generate]]
+model = "Membership"
+each = "principal"
+only_new = true
+count = 1
+fields = { workspace = 3, principal = "Human", roles = [[], [], [], [], [], ["viewer"], ["viewer"], ["operator"]] }
+
+[[generate]]
+model = "TeamMember"
+count = 70
+fields = { workspace = 3, team = [610, 611, 612, 613, 614, 615] }
+
+# ---- Sensors ----
+
+[[generate]]
+model = "Device"
+count = 140
+fields = { tenant = 3, name = "parking-old-town-{n}", external_id = "PK-{n}", isGateway = false, deviceTypeVersion = 502, groups = [702], gateways = [1300], tags = "parking" }
+
+[[generate]]
+model = "Device"
+count = 10
+fields = { tenant = 3, name = "air-old-town-{n}", external_id = "AQ-{n}", isGateway = false, deviceTypeVersion = 501, groups = [703, 782], gateways = [1302], tags = "air" }
+
+[[generate]]
+model = "Device"
+count = 60
+fields = { tenant = 3, name = "bin-old-town-{n}", external_id = "SB-{n}", isGateway = false, deviceTypeVersion = 503, groups = [704, 781], gateways = [1303], tags = "waste" }
+
+[[generate]]
+model = "Device"
+count = 8
+fields = { tenant = 3, name = "traffic-old-town-{n}", external_id = "TC-{n}", isGateway = false, deviceTypeVersion = 504, groups = [705], gateways = [1305], tags = "traffic" }
+
+[[generate]]
+model = "Device"
+count = 30
+fields = { tenant = 3, name = "meter-old-town-{n}", external_id = "EM-{n}", isGateway = false, deviceTypeVersion = 505, groups = [706], gateways = [1306], tags = "energy" }
+
+[[generate]]
+model = "Device"
+count = 120
+fields = { tenant = 3, name = "parking-harbour-{n}", external_id = "PK-{n}", isGateway = false, deviceTypeVersion = 502, groups = [712], gateways = [1300], tags = "parking" }
+
+[[generate]]
+model = "Device"
+count = 8
+fields = { tenant = 3, name = "air-harbour-{n}", external_id = "AQ-{n}", isGateway = false, deviceTypeVersion = 501, groups = [713, 782], gateways = [1302], tags = "air" }
+
+[[generate]]
+model = "Device"
+count = 50
+fields = { tenant = 3, name = "bin-harbour-{n}", external_id = "SB-{n}", isGateway = false, deviceTypeVersion = 503, groups = [714, 781], gateways = [1303], tags = "waste" }
+
+[[generate]]
+model = "Device"
+count = 8
+fields = { tenant = 3, name = "traffic-harbour-{n}", external_id = "TC-{n}", isGateway = false, deviceTypeVersion = 504, groups = [715], gateways = [1305], tags = "traffic" }
+
+[[generate]]
+model = "Device"
+count = 20
+fields = { tenant = 3, name = "meter-harbour-{n}", external_id = "EM-{n}", isGateway = false, deviceTypeVersion = 505, groups = [716], gateways = [1306], tags = "energy" }
+
+[[generate]]
+model = "Device"
+count = 60
+fields = { tenant = 3, name = "parking-riverside-{n}", external_id = "PK-{n}", isGateway = false, deviceTypeVersion = 502, groups = [722], gateways = [1300], tags = "parking" }
+
+[[generate]]
+model = "Device"
+count = 8
+fields = { tenant = 3, name = "air-riverside-{n}", external_id = "AQ-{n}", isGateway = false, deviceTypeVersion = 501, groups = [723, 782], gateways = [1302], tags = "air" }
+
+[[generate]]
+model = "Device"
+count = 40
+fields = { tenant = 3, name = "bin-riverside-{n}", external_id = "SB-{n}", isGateway = false, deviceTypeVersion = 503, groups = [724, 781], gateways = [1303], tags = "waste" }
+
+[[generate]]
+model = "Device"
+count = 8
+fields = { tenant = 3, name = "traffic-riverside-{n}", external_id = "TC-{n}", isGateway = false, deviceTypeVersion = 504, groups = [725], gateways = [1305], tags = "traffic" }
+
+[[generate]]
+model = "Device"
+count = 20
+fields = { tenant = 3, name = "meter-riverside-{n}", external_id = "EM-{n}", isGateway = false, deviceTypeVersion = 505, groups = [726], gateways = [1306], tags = "energy" }
+
+[[generate]]
+model = "Device"
+count = 110
+fields = { tenant = 3, name = "parking-university-{n}", external_id = "PK-{n}", isGateway = false, deviceTypeVersion = 502, groups = [732], gateways = [1301], tags = "parking" }
+
+[[generate]]
+model = "Device"
+count = 8
+fields = { tenant = 3, name = "air-university-{n}", external_id = "AQ-{n}", isGateway = false, deviceTypeVersion = 501, groups = [733, 782], gateways = [1302], tags = "air" }
+
+[[generate]]
+model = "Device"
+count = 40
+fields = { tenant = 3, name = "bin-university-{n}", external_id = "SB-{n}", isGateway = false, deviceTypeVersion = 503, groups = [734, 781], gateways = [1304], tags = "waste" }
+
+[[generate]]
+model = "Device"
+count = 6
+fields = { tenant = 3, name = "traffic-university-{n}", external_id = "TC-{n}", isGateway = false, deviceTypeVersion = 504, groups = [735], gateways = [1305], tags = "traffic" }
+
+[[generate]]
+model = "Device"
+count = 40
+fields = { tenant = 3, name = "meter-university-{n}", external_id = "EM-{n}", isGateway = false, deviceTypeVersion = 505, groups = [736], gateways = [1306], tags = "energy" }
+
+[[generate]]
+model = "Device"
+count = 180
+fields = { tenant = 3, name = "parking-airport-{n}", external_id = "PK-{n}", isGateway = false, deviceTypeVersion = 502, groups = [742], gateways = [1301], tags = "parking" }
+
+[[generate]]
+model = "Device"
+count = 8
+fields = { tenant = 3, name = "air-airport-{n}", external_id = "AQ-{n}", isGateway = false, deviceTypeVersion = 501, groups = [743, 782], gateways = [1302], tags = "air" }
+
+[[generate]]
+model = "Device"
+count = 30
+fields = { tenant = 3, name = "bin-airport-{n}", external_id = "SB-{n}", isGateway = false, deviceTypeVersion = 503, groups = [744, 781], gateways = [1304], tags = "waste" }
+
+[[generate]]
+model = "Device"
+count = 6
+fields = { tenant = 3, name = "traffic-airport-{n}", external_id = "TC-{n}", isGateway = false, deviceTypeVersion = 504, groups = [745], gateways = [1305], tags = "traffic" }
+
+[[generate]]
+model = "Device"
+count = 15
+fields = { tenant = 3, name = "meter-airport-{n}", external_id = "EM-{n}", isGateway = false, deviceTypeVersion = 505, groups = [746], gateways = [1306], tags = "energy" }
+
+[[generate]]
+model = "Device"
+count = 40
+fields = { tenant = 3, name = "parking-industry-{n}", external_id = "PK-{n}", isGateway = false, deviceTypeVersion = 502, groups = [752], gateways = [1301], tags = "parking" }
+
+[[generate]]
+model = "Device"
+count = 12
+fields = { tenant = 3, name = "air-industry-{n}", external_id = "AQ-{n}", isGateway = false, deviceTypeVersion = 501, groups = [753, 782], gateways = [1302], tags = "air" }
+
+[[generate]]
+model = "Device"
+count = 40
+fields = { tenant = 3, name = "bin-industry-{n}", external_id = "SB-{n}", isGateway = false, deviceTypeVersion = 503, groups = [754, 781], gateways = [1304], tags = "waste" }
+
+[[generate]]
+model = "Device"
+count = 8
+fields = { tenant = 3, name = "traffic-industry-{n}", external_id = "TC-{n}", isGateway = false, deviceTypeVersion = 504, groups = [755], gateways = [1305], tags = "traffic" }
+
+[[generate]]
+model = "Device"
+count = 25
+fields = { tenant = 3, name = "meter-industry-{n}", external_id = "EM-{n}", isGateway = false, deviceTypeVersion = 505, groups = [756], gateways = [1306], tags = "energy" }
+
+# ---- Many of what a city has many of ----
+
+[[generate]]
+model = "Channel"
+count = 60
+[generate.fields]
+workspace = 3
+name = "Site {n}"
+route = "site-{n}"
+description = { of = "{sentence}", share = 0.6 }
+tags = ["site", "site,trial", "site,contractor"]
+enabled = [true, true, true, true, false]
+createdAt = { from = 2025-03-01, to = 2026-12-01 }
+
+[[generate]]
+model = "Rule"
+count = 40
+[generate.fields]
+workspace = 3
+name = "{Adjective} {noun} {n}"
+input = [800, 801, 802, 803, 804, 805, 807]
+tags = ["lighting", "waste", "traffic", "energy", "parking"]
+enabled = [true, true, false]
+createdAt = { from = 2025-03-01, to = 2026-12-01 }
+
+[[generate]]
+model = "Report"
+count = 15
+fields = { workspace = 3, name = "{Adjective} {noun} {n}", description = "{sentence}", createdAt = { from = 2025-03-01, to = 2026-12-01 } }
+
+[[generate]]
+model = "Dashboard"
+count = 45
+[generate.fields]
+workspace = 3
+name = "{Adjective} {noun} {n}"
+description = { of = "{sentence}", share = 0.5 }
+shared = [true, false, false]
+tags = ["daily", "weekly", "monthly", "contractor"]
+layout = [
+  '{"widgets":[{"type":"line","channel":"air","measurement":"pm25"},{"type":"line","channel":"air","measurement":"co2"}]}',
+  '{"widgets":[{"type":"bar","channel":"waste","measurement":"fill_level","width":12}]}',
+  '{"widgets":[{"type":"line","channel":"traffic","measurement":"average_speed"},{"type":"table","channel":"traffic"}]}',
+]
+createdAt = { from = 2025-03-01, to = 2026-12-01 }

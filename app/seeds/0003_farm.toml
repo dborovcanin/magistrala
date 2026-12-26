@@ -1,0 +1,116 @@
+# Copyright (c) Abstract Machines
+# SPDX-License-Identifier: Apache-2.0
+
+# A farm, with devices that also take commands, and a workspace with nothing in
+# it, to see what a new customer sees.
+
+[fixtures]
+Workspace = [
+  { id = 4, name = "Green Valley Farm" },
+  { id = 5, name = "Empty workspace" },
+]
+
+Human = [
+  { id = 1050, name = "greta", tenant = 4 }, # admin
+  { id = 1051, name = "olaf", tenant = 4 },  # operator
+  { id = 1052, name = "vito", tenant = 4 },  # viewer
+  { id = 1053, name = "gus", tenant = 4 },   # a guest: rents the orchard
+  # Whoever is created in a workspace can use only that one. These two are in
+  # none, as people who register themselves, and so can be members of several.
+  { id = 1060, name = "max" }, # admin here, operator of the water, viewer in the city, a guest of the energy
+  { id = 1061, name = "zoe" }, # admin of the empty workspace and the city, viewer here
+]
+
+DeviceType = [
+  { id = 420, workspace = 4, key = "soil-probe", name = "Soil Probe", description = "Moisture and temperature at root depth." },
+  { id = 421, workspace = 4, key = "weather-station", name = "Weather Station", description = "Wind, rain and light over a field." },
+  { id = 422, workspace = 4, key = "pump-controller", name = "Pump Controller", description = "Switches a pump and says how it runs." },
+  { id = 423, workspace = 4, key = "tank-level", name = "Tank Level", description = "How full a tank is." },
+]
+
+DeviceTypeVersion = [
+  { id = 520, workspace = 4, deviceType = 420, version = 1, capabilities = '{"measurements":[{"name":"soil_moisture","type":"number","unit":"%","access":"read","min":10,"max":60},{"name":"soil_temperature","type":"number","unit":"Cel","access":"read","min":4,"max":24},{"name":"battery","type":"number","unit":"%","access":"read","min":0,"max":100}]}' },
+  { id = 521, workspace = 4, deviceType = 421, version = 1, capabilities = '{"measurements":[{"name":"temperature","type":"number","unit":"Cel","access":"read","min":-5,"max":32},{"name":"wind_speed","type":"number","unit":"m/s","access":"read","min":0,"max":18},{"name":"rain","type":"number","unit":"mm","access":"read","min":0,"max":12},{"name":"illuminance","type":"number","unit":"lx","access":"read","min":0,"max":90000}]}' },
+  { id = 522, workspace = 4, deviceType = 422, version = 1, capabilities = '{"measurements":[{"name":"pump_running","type":"boolean","access":"read"},{"name":"pump_energy","type":"number","unit":"kWh","access":"read"},{"name":"pressure","type":"number","unit":"bar","access":"read","min":1,"max":6}],"commands":[{"name":"set_pump","description":"Set pump state.","params":{"running":"boolean"}}]}' },
+  { id = 523, workspace = 4, deviceType = 423, version = 1, capabilities = '{"measurements":[{"name":"level","type":"number","unit":"%","access":"read","min":0,"max":100}]}' },
+]
+
+Group = [
+  { id = 600, workspace = 4, name = "North fields", tags = "field" },
+  { id = 601, workspace = 4, parent = 600, name = "Wheat", tags = "field,crop" },
+  { id = 602, workspace = 4, parent = 600, name = "Barley", tags = "field,crop" },
+  { id = 603, workspace = 4, name = "South fields", tags = "field" },
+  { id = 604, workspace = 4, parent = 603, name = "Orchard", description = "Rented out", tags = "field,crop" },
+  { id = 605, workspace = 4, parent = 603, name = "Vineyard", tags = "field,crop" },
+  { id = 606, workspace = 4, name = "Irrigation", description = "Pumps and tanks", tags = "water" },
+]
+
+Device = [
+  { id = 1500, tenant = 4, name = "farm-gateway", external_id = "FG-01", isGateway = true, tags = "gateway" },
+  { id = 1501, tenant = 4, name = "weather-north", external_id = "FW-01", isGateway = false, deviceTypeVersion = 521, groups = [600], tags = "weather" },
+  { id = 1502, tenant = 4, name = "weather-south", external_id = "FW-02", isGateway = false, deviceTypeVersion = 521, groups = [603], tags = "weather" },
+  { id = 1503, tenant = 4, name = "pump-river", external_id = "FP-01", isGateway = false, deviceTypeVersion = 522, groups = [606], tags = "pump" },
+  { id = 1504, tenant = 4, name = "pump-well", external_id = "FP-02", isGateway = false, deviceTypeVersion = 522, groups = [606], tags = "pump" },
+  { id = 1505, tenant = 4, name = "pump-orchard", external_id = "FP-03", isGateway = false, deviceTypeVersion = 522, groups = [604, 606], tags = "pump" },
+]
+
+Channel = [
+  { id = 620, workspace = 4, name = "Soil", route = "soil", enabled = true, groups = [604], publishers = [1500], subscribers = [] },
+  { id = 621, workspace = 4, name = "Weather", route = "weather", enabled = true, publishers = [1501, 1502], subscribers = [] },
+  { id = 622, workspace = 4, name = "Pumps", route = "pumps", enabled = true, publishers = [1503, 1504, 1505], subscribers = [] },
+  { id = 623, workspace = 4, name = "Pump commands", route = "pumps.commands", enabled = true, publishers = [], subscribers = [1503, 1504, 1505] },
+]
+
+Rule = [
+  { id = 640, workspace = 4, name = "Water when dry", enabled = true, input = 620, tags = "irrigation" },
+  { id = 641, workspace = 4, name = "Storm: stop the pumps", enabled = true, input = 621, tags = "irrigation,urgent" },
+]
+
+Report = [
+  { id = 650, workspace = 4, name = "Water used by crop", enabled = true },
+]
+
+Dashboard = [
+  { id = 660, workspace = 4, owner = 1051, name = "Today on the farm", shared = true, layout = '{"widgets":[{"type":"value","title":"Temperature","channel":"weather","measurement":"temperature","device":"FW-01"},{"type":"gauge","title":"Wind","channel":"weather","measurement":"wind_speed","device":"FW-01","min":0,"max":25},{"type":"value","title":"River pump","channel":"pumps","measurement":"pump_running","device":"FP-01"},{"type":"gauge","title":"Pressure at the well","channel":"pumps","measurement":"pressure","device":"FP-02","min":0,"max":8},{"type":"line","title":"Light","channel":"weather","measurement":"illuminance","width":6},{"type":"line","title":"Soil moisture","channel":"soil","measurement":"soil_moisture","width":6}]}' },
+]
+
+Membership = [
+  { id = 300, workspace = 4, principal = "human:1050", roles = ["admin"] },
+  { id = 301, workspace = 4, principal = "human:1051", roles = ["operator"] },
+  { id = 302, workspace = 4, principal = "human:1052", roles = ["viewer"] },
+  { id = 303, workspace = 4, principal = "human:1053", roles = [] },
+  { id = 304, workspace = 4, principal = "human:1060", roles = ["admin"] },
+  { id = 305, workspace = 4, principal = "human:1061", roles = ["viewer"] },
+  { id = 306, workspace = 5, principal = "human:1061", roles = ["admin"] },
+  { id = 310, workspace = 4, principal = "device:1500", roles = [] },
+  { id = 311, workspace = 4, principal = "device:1501", roles = [] },
+  { id = 312, workspace = 4, principal = "device:1502", roles = [] },
+  { id = 313, workspace = 4, principal = "device:1503", roles = [] },
+  { id = 314, workspace = 4, principal = "device:1504", roles = [] },
+  { id = 315, workspace = 4, principal = "device:1505", roles = [] },
+]
+
+[[grant]]
+grant = "viewer"
+principal = "human:1053"
+resource = "Group:604"
+
+[[generate]]
+model = "Device"
+count = 70
+fields = { tenant = 4, name = "soil-wheat-{n}", external_id = "SP-W-{n}", isGateway = false, deviceTypeVersion = 520, groups = [601], gateways = [1500], tags = "soil" }
+
+[[generate]]
+model = "Device"
+count = 50
+fields = { tenant = 4, name = "soil-barley-{n}", external_id = "SP-B-{n}", isGateway = false, deviceTypeVersion = 520, groups = [602], gateways = [1500], tags = "soil" }
+
+[[generate]]
+model = "Device"
+count = 30
+fields = { tenant = 4, name = "soil-orchard-{n}", external_id = "SP-O-{n}", isGateway = false, deviceTypeVersion = 520, groups = [604], gateways = [1500], tags = "soil" }
+
+[[generate]]
+model = "Device"
+count = 12
+fields = { tenant = 4, name = "tank-{n}", external_id = "TL-{n}", isGateway = false, deviceTypeVersion = 523, groups = [606], gateways = [1500], tags = "tank" }

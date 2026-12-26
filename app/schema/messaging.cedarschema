@@ -1,0 +1,64 @@
+// Copyright (c) Abstract Machines
+// SPDX-License-Identifier: Apache-2.0
+
+// The path messages take: m/<workspace>/c/<channel>[/<subtopic>]. The channel
+// is the trust boundary for publishing, so the broker asks one question for
+// each message and no device is looked up.
+@indexes("workspace, name")
+entity Channel in [Workspace, Group] {
+  workspace: Workspace,
+  @through("GroupChannel") groups: Set<Group>,
+  @search @length("1,254") name: String,
+  // A readable name to use in topics in place of the id.
+  @unique @pattern("^[a-z0-9][a-z0-9._-]{0,63}$") route?: String,
+  @search @length("0,1024") description?: String,
+  @search @length("0,1024") tags?: String,
+  @type("json") metadata?: String,
+  // Nothing is published to a disabled channel, or received from it.
+  @default("true") enabled: Bool,
+  // Connecting a device makes it a publisher, a subscriber, or both.
+  @through("Publisher") publishers: Set<Device>,
+  @through("Subscriber") subscribers: Set<Device>,
+  @created createdAt?: Long,
+  @updated updatedAt?: Long,
+};
+
+@unique("group, channel")
+@indexes("channel, group")
+entity GroupChannel in [Workspace, Group] {
+  workspace: Workspace,
+  @on_delete("cascade") group: Group,
+  @on_delete("cascade") channel: Channel,
+};
+
+// The connections of a device, from its side.
+@unique("channel, device")
+@indexes("device, channel")
+entity Publisher in [Workspace, Device] {
+  workspace: Workspace,
+  @on_delete("cascade") channel: Channel,
+  device: Device,
+};
+
+@unique("channel, device")
+@indexes("device, channel")
+entity Subscriber in [Workspace, Device] {
+  workspace: Workspace,
+  @on_delete("cascade") channel: Channel,
+  device: Device,
+};
+
+// Asked by the broker for each connection and message. Subscribing is live and
+// covers all of the channel.
+action "publish", "subscribe" appliesTo {
+  principal: [Human, Device, ServiceAccount, Workload, Application, Agent],
+  resource: [Channel],
+};
+
+// Stored messages, asked by the readers. Not the same as `subscribe`: whoever
+// may read a channel's history gets the rows of the devices they may read, and
+// all rows only with it on the workspace.
+action "read_messages" appliesTo {
+  principal: [Human, Device, ServiceAccount, Workload, Application, Agent],
+  resource: [Workspace, Channel, Device],
+};

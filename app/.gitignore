@@ -1,0 +1,12 @@
+# Copyright (c) Abstract Machines
+# SPDX-License-Identifier: Apache-2.0
+
+# What Atom Studio and the Proton CLI leave behind while you work.
+.proton/
+.z3-trace
+*.db
+*.sqlite
+*.sqlite-journal
+deploy/
+ui/node_modules/
+ui/dist/

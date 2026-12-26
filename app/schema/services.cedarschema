@@ -1,0 +1,65 @@
+// Copyright (c) Abstract Machines
+// SPDX-License-Identifier: Apache-2.0
+
+// What the other services ask Atom about. Rules and reports are here so that
+// they can be found and shared. What they do (scripts, outputs, schedules) is
+// the service's own, in its own database, under the same id.
+@indexes("workspace, name; input")
+entity Rule in [Workspace] {
+  workspace: Workspace,
+  @search @length("1,254") name: String,
+  @search @length("0,1024") tags?: String,
+  input?: Channel,
+  @default("true") enabled: Bool,
+  @created createdAt?: Long,
+  @updated updatedAt?: Long,
+};
+
+@indexes("workspace, name")
+entity Report in [Workspace] {
+  workspace: Workspace,
+  @search @length("1,254") name: String,
+  @search @length("0,1024") description?: String,
+  @default("true") enabled: Bool,
+  @created createdAt?: Long,
+  @updated updatedAt?: Long,
+};
+
+// A page of charts. It belongs to who made it until they share it. Its charts
+// ask the readers as whoever looks at it, so sharing it shares no data.
+@indexes("workspace, owner; workspace, shared")
+entity Dashboard in [Workspace] {
+  workspace: Workspace,
+  owner: Human,
+  @search @length("1,254") name: String,
+  @search @length("0,1024") description?: String,
+  @search @length("0,1024") tags?: String,
+  // Every viewer of the workspace may open it. Guests need a grant.
+  @default("false") shared: Bool,
+  @type("json") layout?: String,
+  @revision revision: Long,
+  @created createdAt?: Long,
+  @updated updatedAt?: Long,
+};
+
+// Makes a report's file now. It reads messages, so it asks for more than
+// seeing the report.
+action "generate" appliesTo {
+  principal: [Human, Device, ServiceAccount, Workload, Application, Agent],
+  resource: [Report],
+};
+
+// Alarms are many and short-lived, so they stay with the alarms service, which
+// asks about what an alarm is of: its workspace, its rule or its device.
+// Handling one is to assign, acknowledge, resolve or annotate it.
+action "read_alarms", "handle_alarms", "delete_alarms" appliesTo {
+  principal: [Human, Device, ServiceAccount, Workload, Application, Agent],
+  resource: [Workspace, Rule, Device],
+};
+
+// Bootstrap enrollments and profiles. They hold keys and certificates, so they
+// stay with the bootstrap service, and seeing them is managing them.
+action "manage_enrollments" appliesTo {
+  principal: [Human, Device, ServiceAccount, Workload, Application, Agent],
+  resource: [Workspace],
+};

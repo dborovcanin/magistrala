@@ -1,0 +1,164 @@
+# Copyright (c) Abstract Machines
+# SPDX-License-Identifier: Apache-2.0
+
+# A water utility. Its meters have no network of their own: gateways hear them
+# and publish for them. Customers see only their own meters.
+#
+# Everyone signs in with the password `atom-development`, in development only.
+
+[fixtures]
+Workspace = [
+  { id = 1, name = "Riverside Water" },
+  { id = 2, name = "Northwind Energy" },
+]
+
+Human = [
+  { id = 10, name = "ada", tenant = 1 },    # admin
+  { id = 11, name = "otto", tenant = 1 },   # operator
+  { id = 12, name = "vera", tenant = 1 },   # viewer
+  { id = 13, name = "tom", tenant = 1 },    # field technician for the north site
+  { id = 14, name = "mila", tenant = 1 },   # runs the north site
+  { id = 15, name = "carla", tenant = 1 },  # Hotel Aurora
+  { id = 16, name = "hugo", tenant = 1 },   # Hotel Aurora
+  { id = 17, name = "bruno", tenant = 1 },  # Harbour Mall
+  { id = 18, name = "gina", tenant = 1 },   # a guest who was given nothing yet
+  { id = 20, name = "nora", tenant = 2 },   # admin of the other workspace
+]
+
+ServiceAccount = [
+  { id = 30, name = "billing", tenant = 1 },
+]
+
+DeviceType = [
+  { id = 40, workspace = 1, key = "water-meter", name = "Water Meter", description = "Measures water consumption and flow." },
+  { id = 41, workspace = 1, key = "pressure-sensor", name = "Pressure Sensor", description = "Measures line pressure." },
+  { id = 42, workspace = 1, key = "radio-gateway", name = "Radio Gateway", description = "Hears meters over wM-Bus and publishes for them." },
+  { id = 43, workspace = 2, key = "energy-meter", name = "Energy Meter", description = "Measures electrical energy and power draw." },
+]
+
+DeviceTypeVersion = [
+  { id = 50, workspace = 1, deviceType = 40, version = 1, status = "deprecated", capabilities = '{"measurements":[{"name":"total_volume","type":"number","unit":"m3","access":"read"}]}' },
+  { id = 51, workspace = 1, deviceType = 40, version = 2, capabilities = '{"measurements":[{"name":"total_volume","type":"number","unit":"m3","access":"read"},{"name":"flow_rate","type":"number","unit":"m3/h","access":"read"},{"name":"battery","type":"number","unit":"%","access":"read","min":0,"max":100}],"commands":[{"name":"set_interval","description":"Set telemetry reporting interval.","params":{"seconds":"integer"}}]}' },
+  { id = 52, workspace = 1, deviceType = 41, version = 1, capabilities = '{"measurements":[{"name":"pressure","type":"number","unit":"bar","access":"read"},{"name":"battery","type":"number","unit":"%","access":"read","min":0,"max":100}]}' },
+  { id = 53, workspace = 1, deviceType = 42, version = 1, capabilities = '{"measurements":[{"name":"uptime","type":"number","unit":"s","access":"read"},{"name":"rssi","type":"number","unit":"dBm","access":"read"}]}' },
+  { id = 54, workspace = 2, deviceType = 43, version = 1, capabilities = '{"measurements":[{"name":"energy","type":"number","unit":"kWh","access":"read"},{"name":"power","type":"number","unit":"W","access":"read"}]}' },
+]
+
+Team = [
+  { id = 60, workspace = 1, name = "Hotel Aurora", description = "Everyone at the hotel who watches its meters" },
+]
+
+TeamMember = [
+  { id = 65, workspace = 1, team = 60, person = 15 },
+  { id = 66, workspace = 1, team = 60, person = 16 },
+]
+
+Group = [
+  { id = 70, workspace = 1, name = "North site", description = "The northern pressure zone", tags = "site" },
+  { id = 71, workspace = 1, parent = 70, name = "Building 5", tags = "building" },
+  { id = 72, workspace = 1, name = "Hotel Aurora meters", description = "What the hotel pays for", tags = "customer" },
+  { id = 73, workspace = 1, name = "Harbour Mall meters", tags = "customer" },
+  { id = 74, workspace = 2, name = "Substations" },
+  { id = 75, workspace = 1, name = "Mill Street", tags = "street" },
+  { id = 76, workspace = 1, name = "Quay Street", tags = "street" },
+  { id = 77, workspace = 1, name = "Station Road", tags = "street" },
+]
+
+Device = [
+  { id = 100, tenant = 1, name = "gateway-north", external_id = "GW-NORTH-01", isGateway = true, deviceTypeVersion = 53, groups = [70], tags = "gateway,north" },
+  { id = 101, tenant = 1, name = "gateway-harbour", external_id = "GW-HARBOUR-01", isGateway = true, deviceTypeVersion = 53, groups = [], tags = "gateway,harbour" },
+  # Heard by both gateways, and in two groups: a customer's and a building's.
+  { id = 110, tenant = 1, name = "meter-aurora-1", external_id = "WM-2026-A.001", isGateway = false, deviceTypeVersion = 51, groups = [71, 72], tags = "water" },
+  { id = 111, tenant = 1, name = "meter-aurora-2", external_id = "WM-2026-A.002", isGateway = false, deviceTypeVersion = 51, groups = [72], tags = "water" },
+  { id = 112, tenant = 1, name = "meter-mall-1", external_id = "WM-2026-B.001", isGateway = false, deviceTypeVersion = 50, groups = [73], tags = "water" },
+  # Connects for itself, over NB-IoT.
+  { id = 113, tenant = 1, name = "pressure-north", external_id = "PS-2026-N.001", isGateway = false, deviceTypeVersion = 52, groups = [70], tags = "pressure" },
+  { id = 120, tenant = 2, name = "substation-1", external_id = "WM-2026-A.001", isGateway = false, deviceTypeVersion = 54, groups = [74] },
+]
+
+GatewayLink = [
+  { id = 130, workspace = 1, device = 110, gateway = 100 },
+  { id = 131, workspace = 1, device = 110, gateway = 101 },
+  { id = 132, workspace = 1, device = 111, gateway = 100 },
+  { id = 133, workspace = 1, device = 112, gateway = 101, address = '{"modbus_unit":7}' },
+]
+
+Channel = [
+  { id = 200, workspace = 1, name = "Telemetry", route = "telemetry", enabled = true, description = "Readings of every meter", groups = [70, 72, 73], publishers = [100, 101, 113], subscribers = [] },
+  { id = 201, workspace = 1, name = "Commands", route = "commands", enabled = true, description = "Settings for the field", groups = [70], publishers = [], subscribers = [100, 101, 113] },
+  { id = 202, workspace = 1, name = "Legacy import", route = "legacy", enabled = false, publishers = [100], subscribers = [] },
+  { id = 203, workspace = 2, name = "Telemetry", route = "telemetry", enabled = true, publishers = [120], subscribers = [] },
+]
+
+Rule = [
+  { id = 300, workspace = 1, name = "Leak detection", enabled = true, input = 200, tags = "leak" },
+  { id = 301, workspace = 1, name = "Low battery", input = 200, enabled = false },
+]
+
+Report = [
+  { id = 310, workspace = 1, name = "Monthly consumption", enabled = true, description = "Consumption for each customer" },
+]
+
+Dashboard = [
+  { id = 320, workspace = 1, owner = 11, name = "Fleet overview", shared = true, layout = '{"widgets":[{"type":"line","channel":"telemetry","measurement":"flow_rate"}]}' },
+  { id = 321, workspace = 1, owner = 15, name = "Our consumption", layout = '{"widgets":[{"type":"bar","channel":"telemetry","measurement":"total_volume"}]}' },
+  { id = 322, workspace = 1, owner = 12, name = "Drafts", layout = '{"widgets":[]}' },
+]
+
+Membership = [
+  { id = 1, workspace = 1, principal = "human:10", roles = ["admin"] },
+  { id = 2, workspace = 1, principal = "human:11", roles = ["operator"] },
+  { id = 3, workspace = 1, principal = "human:12", roles = ["viewer"] },
+  { id = 4, workspace = 1, principal = "human:13", roles = [] },
+  { id = 5, workspace = 1, principal = "human:14", roles = [] },
+  { id = 6, workspace = 1, principal = "human:15", roles = [] },
+  { id = 7, workspace = 1, principal = "human:16", roles = [] },
+  { id = 8, workspace = 1, principal = "human:17", roles = [] },
+  { id = 9, workspace = 1, principal = "human:18", roles = [] },
+  { id = 10, workspace = 2, principal = "human:20", roles = ["admin"] },
+  { id = 11, workspace = 1, principal = "service:30", roles = [] },
+  { id = 12, workspace = 1, principal = "device:100", roles = [] },
+  { id = 13, workspace = 1, principal = "device:101", roles = [] },
+  { id = 14, workspace = 1, principal = "device:110", roles = [] },
+  { id = 15, workspace = 1, principal = "device:111", roles = [] },
+  { id = 16, workspace = 1, principal = "device:112", roles = [] },
+  { id = 17, workspace = 1, principal = "device:113", roles = [] },
+  { id = 18, workspace = 2, principal = "device:120", roles = [] },
+]
+
+# The hotel's people see the hotel's meters, as a team.
+[[grant]]
+grant = "viewer"
+principal = "Team:60"
+resource = "Group:72"
+
+[[grant]]
+grant = "viewer"
+principal = "human:17"
+resource = "Group:73"
+
+[[grant]]
+grant = "technician"
+principal = "human:13"
+resource = "Group:70"
+
+[[grant]]
+grant = "manager"
+principal = "human:14"
+resource = "Group:70"
+
+[[grant]]
+grant = "report_viewer"
+principal = "human:15"
+resource = "Report:310"
+
+[[grant]]
+grant = "alarm_handler"
+principal = "human:13"
+resource = "Rule:300"
+
+# Billing follows the readings as they arrive.
+[[grant]]
+grant = "subscriber"
+principal = "service:30"
+resource = "Channel:200"

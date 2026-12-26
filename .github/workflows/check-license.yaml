@@ -21,9 +21,10 @@ jobs:
       - name: Check License Header
         run: |
           CHECK=""
-          for file in $(grep -rl --exclude-dir={.git,build} \
+          # Proton and Atom Studio write app/migrations and app/ui/ui.toml.
+          for file in $(grep -rl --exclude-dir={.git,build,migrations} \
             --exclude=\*.{crt,key,pem,hcl,md,json,csv,mod,sum,tmpl,args} \
-            --exclude={CODEOWNERS,LICENSE,MAINTAINERS} \
+            --exclude={CODEOWNERS,LICENSE,MAINTAINERS,ui.toml} \
             .); do
               
               if ! head -n 5 "$file" | grep -q "Copyright (c) Abstract Machines"; then

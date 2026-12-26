@@ -1,0 +1,49 @@
+# Copyright (c) Abstract Machines
+# SPDX-License-Identifier: Apache-2.0
+
+# The street lights of the city in 0006_city.toml. They connect for themselves,
+# so each is a member of the workspace, publishes its state and takes commands.
+#
+# In a file of their own because `only_new` means all records of one file. Their
+# groups are records here, and come last, for the sake of ids: Proton numbers what
+# `groups = [...]` makes after a file's last record, where the next file starts.
+
+[[generate]]
+model = "Device"
+count = 1200
+fields = { tenant = 3, name = "light-{n}", external_id = "SL-{n}", isGateway = false, deviceTypeVersion = 500, tags = ["light", "light,led", "light,old"] }
+
+[[generate]]
+model = "Membership"
+each = "principal"
+only_new = true
+count = 1
+fields = { workspace = 3, principal = "Device", roles = [[]] }
+
+[[generate]]
+model = "Publisher"
+each = "device"
+only_new = true
+count = 1
+fields = { channel = 807 }
+
+[[generate]]
+model = "Subscriber"
+each = "device"
+only_new = true
+count = 1
+fields = { channel = 808 }
+
+[[generate]]
+model = "GroupDevice"
+each = "device"
+only_new = true
+count = 1
+fields = { workspace = 3, group = [701, 711, 721, 731, 741, 751] }
+
+[[generate]]
+model = "GroupDevice"
+each = "device"
+only_new = true
+count = 1
+fields = { workspace = 3, group = 780 }

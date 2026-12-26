@@ -1,0 +1,34 @@
+// Copyright (c) Abstract Machines
+// SPDX-License-Identifier: Apache-2.0
+
+// What Atom's own APIs ask in every app. Atom looks these names up: keep them.
+
+// One record: what is done above any workspace is done to it.
+entity Platform;
+
+action "create_tenant", "manage_platform", "read_platform", "rotate_keys" appliesTo {
+  principal: [Human, Device, ServiceAccount, Workload, Application, Agent],
+  resource: [Platform],
+};
+
+action "check_access", "provision_pki" appliesTo {
+  principal: [Human, Device, ServiceAccount, Workload, Application, Agent],
+  resource: [Platform, Workspace],
+};
+
+action "manage_members", "call_endpoints" appliesTo {
+  principal: [Human, Device, ServiceAccount, Workload, Application, Agent],
+  resource: [Workspace],
+};
+
+action "manage_credentials" appliesTo {
+  principal: [Human, Device, ServiceAccount, Workload, Application, Agent],
+  resource: [Human, Device, ServiceAccount, Workload, Application, Agent],
+};
+
+// Who shares a record: makes and takes back the grants on it, and sees them.
+// The links of a group or a device are shared only with what they are in.
+action "manage_access" appliesTo {
+  principal: [Human, Device, ServiceAccount, Workload, Application, Agent],
+  resource: [Workspace, Group, GroupDevice, GroupChannel, Device, Channel, Publisher, Subscriber, Rule, Report, Dashboard],
+};

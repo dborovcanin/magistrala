@@ -1,0 +1,103 @@
+# Copyright (c) Abstract Machines
+# SPDX-License-Identifier: Apache-2.0
+
+# More of Northwind Energy, of 0001_demo.toml: two substations, whose meters are
+# read through the power line.
+
+[fixtures]
+Human = [
+  { id = 21, name = "nils", tenant = 2 },   # operator
+  { id = 22, name = "vesna", tenant = 2 },  # viewer
+  { id = 23, name = "petar", tenant = 2 },  # a guest: the bakery
+]
+
+Group = [
+  { id = 95, workspace = 2, name = "Old Bakery", description = "One customer's meters", tags = "customer" },
+  { id = 96, workspace = 2, parent = 74, name = "Substation West" },
+  { id = 97, workspace = 2, parent = 74, name = "Substation East" },
+]
+
+Device = [
+  { id = 121, tenant = 2, name = "concentrator-west", external_id = "DC-W-01", isGateway = true, groups = [96], tags = "gateway" },
+  { id = 122, tenant = 2, name = "concentrator-east", external_id = "DC-E-01", isGateway = true, groups = [97], tags = "gateway" },
+]
+
+Channel = [
+  { id = 207, workspace = 2, name = "Smart meters", route = "smart-meters", enabled = true, description = "Read through the power line", groups = [95], publishers = [121, 122], subscribers = [] },
+]
+
+Rule = [
+  { id = 306, workspace = 2, name = "Overload", enabled = true, input = 207, tags = "urgent" },
+  { id = 307, workspace = 2, name = "Meter opened", enabled = true, input = 207 },
+]
+
+Report = [
+  { id = 314, workspace = 2, name = "Consumption by hour", enabled = true },
+]
+
+Membership = [
+  { id = 30, workspace = 2, principal = "human:21", roles = ["operator"] },
+  { id = 31, workspace = 2, principal = "human:22", roles = ["viewer"] },
+  { id = 32, workspace = 2, principal = "human:23", roles = [] },
+  { id = 35, workspace = 2, principal = "human:1060", roles = [] },
+  { id = 33, workspace = 2, principal = "device:121", roles = [] },
+  { id = 34, workspace = 2, principal = "device:122", roles = [] },
+]
+
+[[grant]]
+grant = "viewer"
+principal = "human:23"
+resource = "Group:95"
+
+[[grant]]
+grant = "viewer"
+principal = "human:1060"
+resource = "Group:97"
+
+[[generate]]
+model = "Human"
+count = 25
+fields = { tenant = 2, name = "{first}.{last}{n}" }
+
+[[generate]]
+model = "Membership"
+each = "principal"
+only_new = true
+count = 1
+fields = { workspace = 2, principal = "Human", roles = [[], [], [], [], ["viewer"], ["viewer"], ["operator"]] }
+
+# ---- Meters ----
+
+[[generate]]
+model = "Device"
+count = 110
+fields = { tenant = 2, name = "power-west-{n}", external_id = "EM-W-{n}", isGateway = false, deviceTypeVersion = 54, groups = [96], gateways = [121], tags = "energy" }
+
+[[generate]]
+model = "Device"
+count = 90
+fields = { tenant = 2, name = "power-east-{n}", external_id = "EM-E-{n}", isGateway = false, deviceTypeVersion = 54, groups = [97], gateways = [122], tags = "energy" }
+
+[[generate]]
+model = "Device"
+count = 5
+fields = { tenant = 2, name = "bakery-oven-{n}", external_id = "EM-B-{n}", isGateway = false, deviceTypeVersion = 54, groups = [95], gateways = [122], tags = "energy,customer" }
+
+# ---- Dashboards ----
+
+[[generate]]
+model = "Dashboard"
+count = 1
+fields = { workspace = 2, owner = 20, name = "Grid", description = "Load of both substations", shared = true, layout = '{"widgets":[{"type":"line","title":"Power","channel":"smart-meters","measurement":"power","width":12},{"type":"bar","title":"Energy","channel":"smart-meters","measurement":"energy","width":12}]}' }
+
+[[generate]]
+model = "Dashboard"
+count = 8
+[generate.fields]
+workspace = 2
+name = "{Adjective} {noun} {n}"
+description = { of = "{sentence}", share = 0.5 }
+shared = [true, false]
+tags = ["daily", "weekly", "customer", "daily,meeting"]
+layout = '{"widgets":[{"type":"line","channel":"smart-meters","measurement":"power"},{"type":"table","channel":"smart-meters"}]}'
+createdAt = { from = 2026-02-01, to = 2026-11-30 }

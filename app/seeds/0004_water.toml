@@ -1,0 +1,139 @@
+# Copyright (c) Abstract Machines
+# SPDX-License-Identifier: Apache-2.0
+
+# More of Riverside Water, of 0001_demo.toml. What access.tests.toml lists is not
+# in [fixtures] here, but made with `count = 1`: tests leave that out. A grant is
+# in the same file as what it is for, or Proton can't load it.
+
+[fixtures]
+Team = [
+  { id = 61, workspace = 1, name = "Field crew North", description = "Reads and replaces meters north of the river" },
+  { id = 62, workspace = 1, name = "Field crew South", description = "Reads and replaces meters south of the river" },
+  { id = 63, workspace = 1, name = "Control room", description = "Watches pressure and leaks, day and night" },
+  { id = 64, workspace = 1, name = "Harbour Mall tenants", description = "Shops that pay for their own water" },
+  { id = 65, workspace = 1, name = "Auditors" },
+]
+
+Group = [
+  { id = 90, workspace = 1, name = "South site", description = "The southern pressure zone", tags = "site" },
+  { id = 91, workspace = 1, parent = 90, name = "Pumping station", tags = "building" },
+  { id = 92, workspace = 1, parent = 90, name = "Old mill", tags = "building" },
+  { id = 93, workspace = 1, parent = 92, name = "Old mill, cellar", tags = "building,indoor" },
+  { id = 94, workspace = 1, parent = 73, name = "Harbour Mall, shops", description = "One meter for each shop", tags = "customer" },
+  { id = 89, workspace = 1, name = "Reading round 1", description = "For the crew of the north", tags = "round" },
+]
+
+Channel = [
+  { id = 204, workspace = 1, name = "Alarms from the field", route = "field.alarms", enabled = true, tags = "alarm", publishers = [100, 101, 113], subscribers = [] },
+  { id = 205, workspace = 1, name = "Firmware", route = "firmware", enabled = true, description = "Updates for gateways", tags = "maintenance", publishers = [], subscribers = [100, 101] },
+  { id = 206, workspace = 1, name = "Laboratory", route = "lab", enabled = false, description = "Off until the new analysers arrive", publishers = [], subscribers = [] },
+]
+
+Rule = [
+  { id = 302, workspace = 1, name = "Burst pipe", enabled = true, input = 200, tags = "leak,urgent" },
+  { id = 303, workspace = 1, name = "Night flow", enabled = true, input = 200, tags = "leak" },
+  { id = 304, workspace = 1, name = "Gateway silent for an hour", enabled = true, input = 204, tags = "gateway" },
+  { id = 305, workspace = 1, name = "Frost warning", enabled = false, input = 200 },
+]
+
+Report = [
+  { id = 311, workspace = 1, name = "Losses by district", enabled = true, description = "Water in, less water billed" },
+  { id = 312, workspace = 1, name = "Batteries to replace", enabled = true, description = "Meters under 20 %" },
+  { id = 313, workspace = 1, name = "Yearly summary for the council", enabled = false },
+]
+
+Membership = [
+  { id = 36, workspace = 1, principal = "human:1060", roles = ["operator"] },
+]
+
+[[grant]]
+grant = "technician"
+principal = "Team:61"
+resource = "Group:89"
+
+[[grant]]
+grant = "manager"
+principal = "Team:62"
+resource = "Group:90"
+
+[[grant]]
+grant = "viewer"
+principal = "Team:64"
+resource = "Group:94"
+
+[[grant]]
+grant = "report_viewer"
+principal = "Team:65"
+resource = "Report:311"
+
+# ---- People: most are guests, as customers are ----
+
+[[generate]]
+model = "Human"
+count = 90
+fields = { tenant = 1, name = "{first}.{last}{n}" }
+
+[[generate]]
+model = "Membership"
+each = "principal"
+only_new = true
+count = 1
+fields = { workspace = 1, principal = "Human", roles = [[], [], [], [], ["viewer"], ["viewer"], ["operator"]] }
+
+[[generate]]
+model = "TeamMember"
+count = 45
+fields = { workspace = 1, team = [61, 62, 63, 64, 65] }
+
+# ---- Meters ----
+
+[[generate]]
+model = "Device"
+count = 40
+fields = { tenant = 1, name = "meter-south-{n}", external_id = "WM-2026-P.{n}", isGateway = false, deviceTypeVersion = 51, groups = [90], gateways = [101], tags = ["water", "water,indoor"] }
+
+[[generate]]
+model = "Device"
+count = 14
+fields = { tenant = 1, name = "meter-shop-{n}", external_id = "WM-2026-H.{n}", isGateway = false, deviceTypeVersion = 51, groups = [94], gateways = [101], tags = "water,customer" }
+
+[[generate]]
+model = "Device"
+count = 30
+fields = { tenant = 1, name = "meter-round-{n}", external_id = "WM-2026-R.{n}", isGateway = false, deviceTypeVersion = 51, groups = [89], gateways = [100], tags = "water" }
+
+[[generate]]
+model = "Device"
+count = 12
+fields = { tenant = 1, name = "pressure-south-{n}", external_id = "PS-2026-S.{n}", isGateway = false, deviceTypeVersion = 52, groups = [90, 91], gateways = [101], tags = "pressure" }
+
+# ---- Dashboards ----
+
+[[generate]]
+model = "Dashboard"
+count = 1
+[generate.fields]
+workspace = 1
+owner = 11
+name = "Control room"
+description = "Every kind of chart there is"
+tags = "daily"
+shared = true
+layout = '{"widgets":[{"type":"gauge","title":"Pressure north","channel":"telemetry","measurement":"pressure","device":"PS-2026-N.001","min":0,"max":10},{"type":"value","title":"Flow into the hotel","channel":"telemetry","measurement":"flow_rate","device":"WM-2026-A.001"},{"type":"value","title":"Signal, north","channel":"telemetry","measurement":"rssi","device":"GW-NORTH-01"},{"type":"gauge","title":"Battery, north","channel":"telemetry","measurement":"battery","device":"PS-2026-N.001","min":0,"max":100},{"type":"line","title":"Pressure","channel":"telemetry","measurement":"pressure","width":6},{"type":"bar","title":"Consumption","channel":"telemetry","measurement":"total_volume","width":6},{"type":"table","title":"Last messages","channel":"telemetry","width":12}]}'
+
+[[generate]]
+model = "Dashboard"
+count = 1
+fields = { workspace = 1, owner = 10, name = "Batteries", description = "What to replace this month", shared = true, layout = '{"widgets":[{"type":"bar","title":"Battery","channel":"telemetry","measurement":"battery","width":12},{"type":"line","title":"Battery over time","channel":"telemetry","measurement":"battery","width":12}]}' }
+
+[[generate]]
+model = "Dashboard"
+count = 16
+[generate.fields]
+workspace = 1
+name = "{Adjective} {noun} {n}"
+description = { of = "{sentence}", share = 0.5 }
+shared = [true, false]
+tags = ["daily", "weekly", "customer", "daily,meeting"]
+layout = '{"widgets":[{"type":"line","channel":"telemetry","measurement":"flow_rate"},{"type":"table","channel":"telemetry"}]}'
+createdAt = { from = 2026-02-01, to = 2026-11-30 }

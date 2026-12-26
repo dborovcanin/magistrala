@@ -1,0 +1,57 @@
+// Copyright (c) Abstract Machines
+// SPDX-License-Identifier: Apache-2.0
+
+// A workspace is Atom's tenant: nothing in it is reachable from another one.
+//
+// Whoever is a member without a role is a guest, such as a customer who sees
+// only the meters shared with them.
+@tenant
+entity Workspace {
+  @length("1,254") name: String,
+  // Runs the workspace: people, roles, and the workspace itself.
+  @includes("operator") admin: Role,
+  // Runs the fleet: devices, channels, groups, rules, reports, and sharing them.
+  @includes("viewer") operator: Role,
+  // Sees the whole fleet and its data, and changes nothing.
+  viewer: Role,
+};
+
+// People who are given the same things, such as everyone at one customer.
+@unique("workspace, name")
+entity Team in [Workspace] {
+  workspace: Workspace,
+  @search @length("1,254") name: String,
+  @search @length("0,1024") description?: String,
+  @through("TeamMember") members: Set<Human>,
+  @created createdAt?: Long,
+};
+
+entity Human in [Team] {
+  @through("TeamMember") teams: Set<Team>,
+};
+
+// One person in one team.
+@unique("team, person")
+@indexes("person, team")
+entity TeamMember in [Workspace] {
+  workspace: Workspace,
+  team: Team,
+  person: Human,
+  @created createdAt?: Long,
+};
+
+// A set of devices and channels to share as one. Groups nest, and a device may
+// be in several: a meter is both "Customer A" and "Building 5".
+//
+// A group shares. It says nothing of how a device is reached: see GatewayLink.
+@indexes("workspace, parent; parent")
+entity Group in [Workspace, Group] {
+  workspace: Workspace,
+  parent?: Group,
+  @search @length("1,254") name: String,
+  @search @length("0,1024") description?: String,
+  @search @length("0,1024") tags?: String,
+  @type("json") metadata?: String,
+  @created createdAt?: Long,
+  @updated updatedAt?: Long,
+};
