@@ -7,6 +7,7 @@
 // Without it, as in Atom Studio, only Atom runs. Then this makes up messages
 // for the devices that publish to a channel, by the measurements of their type,
 // and marks the answer as sample data. Who may read them is still Atom's to say.
+// A device that is told to turn something on or off says a moment later that it did.
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
@@ -80,7 +81,11 @@ async function answer(
     (await ask("check", { model: "Channel", id: channel, action })).allowed === true;
   try {
     if (req.method === "POST") {
-      return (await may("publish")) ? send(res, 200, { status: "ok" }) : send(res, 403, {});
+      if (!(await may("publish"))) return send(res, 403, {});
+      const parts: Buffer[] = [];
+      for await (const part of req) parts.push(part as Buffer);
+      take(JSON.parse(Buffer.concat(parts).toString()).payload);
+      return send(res, 202, { status: "accepted" });
     }
     if (!(await may("read_messages"))) return send(res, 403, {});
     const roles = await fetch(`${process.env.ATOM_URL}/tenants/${tenant}/my-roles`, {
@@ -98,6 +103,15 @@ async function answer(
   } catch (error) {
     send(res, (error as { status?: number }).status ?? 502, {});
   }
+}
+
+/** What devices were told, as `serial:measurement`: the last of it. */
+const told = new Map<string, { value: boolean; at: number }>();
+const ANSWER = 2500;
+
+function take(payload: unknown) {
+  for (const { bn = "", n = "", vb } of Array.isArray(payload) ? payload : [])
+    if (typeof vb === "boolean") told.set(`${bn}${n}`, { value: vb, at: Date.now() + ANSWER });
 }
 
 /** Who was heard a moment ago: a dashboard asks about one channel many times. */
@@ -171,22 +185,27 @@ function sample(from: Sender[], channel: string, q: URLSearchParams) {
   const step = Math.max(q.get("aggregation") ? (end - start) / 300 : 5 * MINUTE, 5 * MINUTE);
   const times = Math.floor((end - start) / step);
   const messages = [];
+  const message = (one: (typeof wanted)[number], at: number, value: number | boolean) => ({
+    channel,
+    subtopic: "readings",
+    publisher: one.d.id,
+    device_id: one.d.serial,
+    protocol: "mqtt",
+    name: `${one.d.serial}:${one.m.name}`,
+    unit: one.m.unit,
+    time: at * 1e6,
+    ...(typeof value === "boolean" ? { bool_value: value } : { value }),
+  });
+  for (const one of offset ? [] : wanted) {
+    const did = told.get(`${one.d.serial}:${one.m.name}`);
+    if (did && did.at >= start && did.at <= end) messages.push(message(one, did.at, did.value));
+  }
   for (let i = offset; i < Math.min(offset + limit, times * wanted.length); i++) {
     const one = wanted[i % wanted.length];
     if (!one) break;
     const at = Math.floor(end / step) * step - Math.floor(i / wanted.length) * step;
-    const value = reading(one.d.serial, one.m, at);
-    messages.push({
-      channel,
-      subtopic: "readings",
-      publisher: one.d.id,
-      device_id: one.d.serial,
-      protocol: "mqtt",
-      name: `${one.d.serial}:${one.m.name}`,
-      unit: one.m.unit,
-      time: at * 1e6,
-      ...(typeof value === "boolean" ? { bool_value: value } : { value }),
-    });
+    const did = told.get(`${one.d.serial}:${one.m.name}`);
+    messages.push(message(one, at, did && did.at <= at ? did.value : reading(one.d.serial, one.m, at)));
   }
   return { total: times * wanted.length, offset, limit, messages };
 }
