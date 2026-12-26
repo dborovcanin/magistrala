@@ -1,0 +1,288 @@
+# Copyright (c) Abstract Machines
+# SPDX-License-Identifier: Apache-2.0
+
+# The app's screens: who opens each, what it shows and what it offers.
+# Change them as you like; `proton ui check` compares them with the
+# access rules. "member" is a guest: what they see, a grant gave them.
+#
+# Gateways, connections, type versions and what is in a group are parts of the
+# page they belong to. Rules and reports are made through their own services, so
+# they are only found and shared here. Devices are registered, and people
+# invited, through Atom's own API, which also handles their credentials.
+
+[[screen]]
+id = "devices"
+title = "Devices"
+kind = "list"
+model = "Device"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "external_id", "status", "isGateway", "deviceTypeVersion", "tags"]
+actions = { "search" = ["member", "admin", "operator", "viewer"] }
+
+[[screen]]
+id = "device"
+title = "Device"
+kind = "detail"
+model = "Device"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "external_id", "status", "isGateway", "deviceTypeVersion", "tags", "metadata"]
+actions = { "update" = ["member", "admin", "operator"], "groups" = ["admin", "operator"], "share" = ["admin", "operator"] }
+parts = ["GatewayLink", "Publisher", "Subscriber"]
+
+[[screen]]
+id = "edit-device"
+title = "Edit device"
+kind = "edit"
+model = "Device"
+roles = ["member", "admin", "operator"]
+fields = ["deviceTypeVersion", "isGateway", "tags", "metadata"]
+
+[[screen]]
+id = "new-gateway-link"
+title = "Add gateway"
+kind = "create"
+model = "GatewayLink"
+roles = ["admin", "operator"]
+fields = ["device", "gateway", "address"]
+
+[[screen]]
+id = "edit-gateway-link"
+title = "Edit gateway link"
+kind = "edit"
+model = "GatewayLink"
+roles = ["admin", "operator"]
+fields = ["address"]
+
+[[screen]]
+id = "device-types"
+title = "Device types"
+kind = "list"
+model = "DeviceType"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "key", "status", "description"]
+actions = { "create" = ["admin", "operator"], "search" = ["member", "admin", "operator", "viewer"] }
+
+[[screen]]
+id = "device-type"
+title = "Device type"
+kind = "detail"
+model = "DeviceType"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "key", "status", "description", "createdAt", "updatedAt"]
+actions = { "update" = ["admin", "operator"] }
+parts = ["DeviceTypeVersion"]
+
+[[screen]]
+id = "new-device-type"
+title = "New device type"
+kind = "create"
+model = "DeviceType"
+roles = ["admin", "operator"]
+fields = ["name", "key", "description"]
+
+[[screen]]
+id = "edit-device-type"
+title = "Edit device type"
+kind = "edit"
+model = "DeviceType"
+roles = ["admin", "operator"]
+fields = ["name", "description", "status"]
+
+[[screen]]
+id = "new-device-type-version"
+title = "New version"
+kind = "create"
+model = "DeviceTypeVersion"
+roles = ["admin", "operator"]
+fields = ["deviceType", "version", "capabilities", "status"]
+
+[[screen]]
+id = "edit-device-type-version"
+title = "Edit version"
+kind = "edit"
+model = "DeviceTypeVersion"
+roles = ["admin", "operator"]
+fields = ["status"]
+
+[[screen]]
+id = "channels"
+title = "Channels"
+kind = "list"
+model = "Channel"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "route", "enabled", "description", "tags"]
+actions = { "create" = ["admin", "operator"], "search" = ["member", "admin", "operator", "viewer"] }
+
+[[screen]]
+id = "channel"
+title = "Channel"
+kind = "detail"
+model = "Channel"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "route", "enabled", "description", "tags", "metadata", "createdAt", "updatedAt"]
+actions = { "update" = ["member", "admin", "operator", "viewer"], "delete" = ["admin", "operator"], "publishers" = ["admin", "operator"], "subscribers" = ["admin", "operator"], "groups" = ["admin", "operator"], "share" = ["admin", "operator"] }
+
+[[screen]]
+id = "new-channel"
+title = "New channel"
+kind = "create"
+model = "Channel"
+roles = ["admin", "operator"]
+fields = ["name", "route", "description", "tags", "metadata"]
+
+[[screen]]
+id = "edit-channel"
+title = "Edit channel"
+kind = "edit"
+model = "Channel"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "route", "description", "enabled", "tags", "metadata"]
+
+[[screen]]
+id = "groups"
+title = "Groups"
+kind = "list"
+model = "Group"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "parent", "description", "tags"]
+actions = { "create" = ["admin", "operator"], "search" = ["member", "admin", "operator", "viewer"] }
+
+[[screen]]
+id = "group"
+title = "Group"
+kind = "detail"
+model = "Group"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "parent", "description", "tags", "metadata", "createdAt", "updatedAt"]
+actions = { "update" = ["member", "admin", "operator", "viewer"], "delete" = ["admin", "operator"], "share" = ["admin", "operator"] }
+parts = ["Group", "GroupDevice", "GroupChannel"]
+
+[[screen]]
+id = "new-group"
+title = "New group"
+kind = "create"
+model = "Group"
+roles = ["admin", "operator"]
+fields = ["name", "parent", "description", "tags", "metadata"]
+
+[[screen]]
+id = "edit-group"
+title = "Edit group"
+kind = "edit"
+model = "Group"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "description", "tags", "metadata"]
+
+[[screen]]
+id = "rules"
+title = "Rules"
+kind = "list"
+model = "Rule"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "input", "enabled", "tags"]
+actions = { "search" = ["member", "admin", "operator", "viewer"] }
+
+[[screen]]
+id = "rule"
+title = "Rule"
+kind = "detail"
+model = "Rule"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "input", "enabled", "tags", "createdAt", "updatedAt"]
+actions = { "share" = ["admin", "operator"] }
+
+[[screen]]
+id = "reports"
+title = "Reports"
+kind = "list"
+model = "Report"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "description", "enabled"]
+actions = { "search" = ["member", "admin", "operator", "viewer"] }
+
+[[screen]]
+id = "report"
+title = "Report"
+kind = "detail"
+model = "Report"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "description", "enabled", "createdAt", "updatedAt"]
+actions = { "share" = ["admin", "operator"] }
+
+[[screen]]
+id = "dashboards"
+title = "Dashboards"
+kind = "list"
+model = "Dashboard"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "owner", "shared", "description", "tags", "updatedAt"]
+actions = { "create" = ["member", "admin", "operator", "viewer"], "search" = ["member", "admin", "operator", "viewer"] }
+
+[[screen]]
+id = "dashboard"
+title = "Dashboard"
+kind = "detail"
+model = "Dashboard"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "owner", "shared", "description", "tags", "layout", "updatedAt"]
+actions = { "update" = ["member", "admin", "operator", "viewer"], "delete" = ["member", "admin", "operator", "viewer"], "share" = ["member", "admin", "operator", "viewer"] }
+
+[[screen]]
+id = "new-dashboard"
+title = "New dashboard"
+kind = "create"
+model = "Dashboard"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "description", "tags", "layout"]
+preset = { "owner" = "caller" }
+
+[[screen]]
+id = "edit-dashboard"
+title = "Edit dashboard"
+kind = "edit"
+model = "Dashboard"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name", "description", "tags", "shared", "layout"]
+
+[[screen]]
+id = "teams"
+title = "Teams"
+kind = "list"
+model = "Team"
+roles = ["admin", "operator"]
+fields = ["name", "description"]
+actions = { "create" = ["admin"], "search" = ["admin", "operator"] }
+
+[[screen]]
+id = "team"
+title = "Team"
+kind = "detail"
+model = "Team"
+roles = ["admin", "operator"]
+fields = ["name", "description", "createdAt"]
+actions = { "update" = ["admin"], "delete" = ["admin"] }
+parts = ["TeamMember"]
+
+[[screen]]
+id = "new-team"
+title = "New team"
+kind = "create"
+model = "Team"
+roles = ["admin"]
+fields = ["name", "description"]
+
+[[screen]]
+id = "new-team-member"
+title = "Add to team"
+kind = "create"
+model = "TeamMember"
+roles = ["admin"]
+fields = ["team", "person"]
+
+[[screen]]
+id = "edit-team"
+title = "Edit team"
+kind = "edit"
+model = "Team"
+roles = ["admin"]
+fields = ["name", "description"]

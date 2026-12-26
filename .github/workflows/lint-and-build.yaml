@@ -61,3 +61,29 @@ jobs:
       - name: Compile check
         run: |
           MG_ES_TYPE=es_redis make all -j $(nproc)
+
+  ui:
+    name: Check and Build UI
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app/ui
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/ui/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Types, lint and tests
+        run: npm run check
+
+      - name: Build
+        run: npm run build

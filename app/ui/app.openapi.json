@@ -1,0 +1,5219 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "The app's API",
+    "version": "1",
+    "description": "Written by `proton ui prepare` from the app's models: change those, not this file."
+  },
+  "servers": [
+    {
+      "url": "/atom"
+    }
+  ],
+  "security": [
+    {
+      "cookie": []
+    }
+  ],
+  "paths": {
+    "/auth/login": {
+      "post": {
+        "operationId": "signIn",
+        "summary": "Sign in; sets the session cookie",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is wrong, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "identifier",
+                  "secret"
+                ],
+                "properties": {
+                  "identifier": {
+                    "type": "string"
+                  },
+                  "secret": {
+                    "type": "string",
+                    "format": "password"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "operationId": "signOut",
+        "summary": "Sign out; clears the session cookie",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "authenticated"
+                  ],
+                  "properties": {
+                    "authenticated": {
+                      "type": "boolean"
+                    },
+                    "session": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "entityId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "tenantId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "expiresAt": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is wrong, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "operationId": "renew",
+        "summary": "Renew a session that ran out, by its cookie: send no body. 401: sign in again",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "access_token_expires_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "refresh_token_expires_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is wrong, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/session": {
+      "get": {
+        "operationId": "session",
+        "summary": "Who is signed in, if anyone",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "authenticated"
+                  ],
+                  "properties": {
+                    "authenticated": {
+                      "type": "boolean"
+                    },
+                    "session": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "entityId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "tenantId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "expiresAt": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is wrong, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants": {
+      "get": {
+        "operationId": "tenants",
+        "summary": "The tenants the person may see",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is wrong, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{id}/my-roles": {
+      "get": {
+        "operationId": "myRoles",
+        "summary": "The roles the person holds in a tenant",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "roles"
+                  ],
+                  "properties": {
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is wrong, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/app/list": {
+      "post": {
+        "operationId": "list",
+        "summary": "The records the person may read, a page at a time",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/Human"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Device"
+                          },
+                          {
+                            "$ref": "#/components/schemas/DeviceType"
+                          },
+                          {
+                            "$ref": "#/components/schemas/DeviceTypeVersion"
+                          },
+                          {
+                            "$ref": "#/components/schemas/GatewayLink"
+                          },
+                          {
+                            "$ref": "#/components/schemas/GroupDevice"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Channel"
+                          },
+                          {
+                            "$ref": "#/components/schemas/GroupChannel"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Publisher"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Subscriber"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Dashboard"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Report"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Rule"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Group"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Team"
+                          },
+                          {
+                            "$ref": "#/components/schemas/TeamMember"
+                          },
+                          {
+                            "$ref": "#/components/schemas/Workspace"
+                          }
+                        ]
+                      },
+                      "description": "Records of the model asked for"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is wrong, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "model"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "enum": [
+                      "Human",
+                      "Device",
+                      "DeviceType",
+                      "DeviceTypeVersion",
+                      "GatewayLink",
+                      "GroupDevice",
+                      "Channel",
+                      "GroupChannel",
+                      "Publisher",
+                      "Subscriber",
+                      "Dashboard",
+                      "Report",
+                      "Rule",
+                      "Group",
+                      "Team",
+                      "TeamMember",
+                      "Workspace"
+                    ]
+                  },
+                  "tenant_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The tenant the person works in"
+                  },
+                  "search": {
+                    "type": "string",
+                    "description": "Words to find, ten at most: each must be in some searched field the person may read. Searched: Human (name); Device (external_id, tags, name); DeviceType (description, name); Channel (description, name, tags); Dashboard (description, name, tags); Report (description, name); Rule (name, tags); Group (description, name, tags); Team (description, name)"
+                  },
+                  "total": {
+                    "type": "boolean",
+                    "description": "Also count every record the person may read"
+                  },
+                  "filters": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "field",
+                        "op"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "field": {
+                          "type": "string"
+                        },
+                        "op": {
+                          "type": "string",
+                          "enum": [
+                            "eq",
+                            "ne",
+                            "lt",
+                            "le",
+                            "gt",
+                            "ge",
+                            "in",
+                            "is_null",
+                            "not_null"
+                          ]
+                        },
+                        "value": {
+                          "type": [
+                            "string",
+                            "integer",
+                            "boolean"
+                          ]
+                        },
+                        "values": {
+                          "type": "array",
+                          "items": {},
+                          "description": "For `in`"
+                        }
+                      }
+                    }
+                  },
+                  "sort": {
+                    "type": "object",
+                    "required": [
+                      "field"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "field": {
+                        "type": "string",
+                        "description": "A field of the model, or `id`"
+                      },
+                      "desc": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "joins": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Reference fields whose records come along, as `customer.name`"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "after": {
+                    "type": "object",
+                    "required": [
+                      "id"
+                    ],
+                    "additionalProperties": false,
+                    "description": "The last record of the page before: its id, and its value of the sort field",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "sort": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/get": {
+      "post": {
+        "operationId": "get",
+        "summary": "One record by its id; 404 when it is not there or not theirs to read",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Human"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Device"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DeviceType"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DeviceTypeVersion"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GatewayLink"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GroupDevice"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Channel"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GroupChannel"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Publisher"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Subscriber"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Dashboard"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Report"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Rule"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Group"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Team"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TeamMember"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Workspace"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is wrong, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "enum": [
+                      "Human",
+                      "Device",
+                      "DeviceType",
+                      "DeviceTypeVersion",
+                      "GatewayLink",
+                      "GroupDevice",
+                      "Channel",
+                      "GroupChannel",
+                      "Publisher",
+                      "Subscriber",
+                      "Dashboard",
+                      "Report",
+                      "Rule",
+                      "Group",
+                      "Team",
+                      "TeamMember",
+                      "Workspace"
+                    ]
+                  },
+                  "tenant_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The tenant the person works in"
+                  },
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "joins": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Reference fields whose records come along, as `customer.name`"
+                  }
+                },
+                "required": [
+                  "model",
+                  "id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/check": {
+      "post": {
+        "operationId": "check",
+        "summary": "Whether the person may do an action on a record",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "allowed"
+                  ],
+                  "properties": {
+                    "allowed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is wrong, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "enum": [
+                      "Human",
+                      "Device",
+                      "DeviceType",
+                      "DeviceTypeVersion",
+                      "GatewayLink",
+                      "GroupDevice",
+                      "Channel",
+                      "GroupChannel",
+                      "Publisher",
+                      "Subscriber",
+                      "Dashboard",
+                      "Report",
+                      "Rule",
+                      "Group",
+                      "Team",
+                      "TeamMember",
+                      "Workspace"
+                    ]
+                  },
+                  "tenant_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The tenant the person works in"
+                  },
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "context": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "description": "The request attributes the app declares on the action. One not given is empty to the rules"
+                  },
+                  "action": {
+                    "type": "string",
+                    "description": "`update`, `delete`, `update.<field>`, `manage_access` (may they share it) or an action of the app's own"
+                  }
+                },
+                "required": [
+                  "model",
+                  "id",
+                  "action"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/create": {
+      "post": {
+        "operationId": "create",
+        "summary": "Create a record",
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "description": "What the record is at now, where its model counts"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is wrong, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It clashes with another record, or someone changed this one since it was read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "DeviceType"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/DeviceTypeCreate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "DeviceTypeVersion"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/DeviceTypeVersionCreate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "GatewayLink"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/GatewayLinkCreate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "Channel"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/ChannelCreate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "Dashboard"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/DashboardCreate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "Report"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/ReportCreate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "Rule"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/RuleCreate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "Group"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/GroupCreate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "Team"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/TeamCreate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "TeamMember"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/TeamMemberCreate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/update": {
+      "post": {
+        "operationId": "update",
+        "summary": "Change a record: only the fields given",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "description": "What the record is at now, where its model counts"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is wrong, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It clashes with another record, or someone changed this one since it was read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "Human"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/HumanUpdate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values",
+                      "id"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "Device"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/DeviceUpdate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values",
+                      "id"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "DeviceType"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/DeviceTypeUpdate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values",
+                      "id"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "DeviceTypeVersion"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/DeviceTypeVersionUpdate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values",
+                      "id"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "GatewayLink"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/GatewayLinkUpdate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values",
+                      "id"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "Channel"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/ChannelUpdate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values",
+                      "id"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "Dashboard"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/DashboardUpdate"
+                      },
+                      "expected_revision": {
+                        "type": "integer",
+                        "description": "The revision that was read, so that nobody's change is lost: 409 when the record moved on. For Dashboard (revision)"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values",
+                      "id",
+                      "expected_revision"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "Report"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/ReportUpdate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values",
+                      "id"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "Rule"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/RuleUpdate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values",
+                      "id"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "Group"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/GroupUpdate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values",
+                      "id"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "Team"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/TeamUpdate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values",
+                      "id"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "model": {
+                        "const": "Workspace"
+                      },
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "values": {
+                        "$ref": "#/components/schemas/WorkspaceUpdate"
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "values",
+                      "id"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/delete": {
+      "post": {
+        "operationId": "delete",
+        "summary": "Delete a record",
+        "responses": {
+          "2XX": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "The request is wrong, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It clashes with another record, or someone changed this one since it was read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "enum": [
+                      "Human",
+                      "Device",
+                      "DeviceType",
+                      "DeviceTypeVersion",
+                      "GatewayLink",
+                      "GroupDevice",
+                      "Channel",
+                      "GroupChannel",
+                      "Publisher",
+                      "Subscriber",
+                      "Dashboard",
+                      "Report",
+                      "Rule",
+                      "Group",
+                      "Team",
+                      "TeamMember",
+                      "Workspace"
+                    ]
+                  },
+                  "tenant_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The tenant the person works in"
+                  },
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "expected_revision": {
+                    "type": "integer",
+                    "description": "The revision that was read, so that nobody's change is lost: 409 when the record moved on. For Dashboard (revision)"
+                  }
+                },
+                "required": [
+                  "model",
+                  "id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/write": {
+      "post": {
+        "operationId": "write",
+        "summary": "Make several writes, all of them or none, in order: a record and its parts. A record an earlier write created is `{ created: 0 }`, by that write's place, in `id`, `member` or a value",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "description": "What the record is at now, where its model counts"
+                          }
+                        },
+                        "required": [
+                          "id"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is wrong, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "writes"
+                ],
+                "properties": {
+                  "tenant_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The tenant the person works in"
+                  },
+                  "writes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "op",
+                        "model"
+                      ],
+                      "properties": {
+                        "op": {
+                          "type": "string",
+                          "enum": [
+                            "create",
+                            "update",
+                            "delete",
+                            "members"
+                          ],
+                          "description": "Takes what the call of that name takes"
+                        },
+                        "model": {
+                          "type": "string",
+                          "enum": [
+                            "Human",
+                            "Device",
+                            "DeviceType",
+                            "DeviceTypeVersion",
+                            "GatewayLink",
+                            "GroupDevice",
+                            "Channel",
+                            "GroupChannel",
+                            "Publisher",
+                            "Subscriber",
+                            "Dashboard",
+                            "Report",
+                            "Rule",
+                            "Group",
+                            "Team",
+                            "TeamMember",
+                            "Workspace"
+                          ]
+                        },
+                        "id": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "created"
+                              ],
+                              "properties": {
+                                "created": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "expected_revision": {
+                          "type": "integer"
+                        },
+                        "values": {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        "field": {
+                          "type": "string"
+                        },
+                        "member": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "created"
+                              ],
+                              "properties": {
+                                "created": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "remove": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/members": {
+      "get": {
+        "operationId": "members",
+        "summary": "The ids in a set of a record, a page at a time. For their names, list the model the set holds with a filter on `id`, `in` these",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is wrong, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenant_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Channel"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "field",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "groups",
+                "publishers",
+                "subscribers"
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "setMember",
+        "summary": "Add to a set of a record, or with `remove` take out of it",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "description": "What the record is at now, where its model counts"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is wrong, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It is in the set already, or the record moved on from `expected_revision`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "model": {
+                        "const": "Channel"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The Channel"
+                      },
+                      "field": {
+                        "const": "groups"
+                      },
+                      "member": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The Group to add or take out"
+                      },
+                      "remove": {
+                        "type": "boolean",
+                        "default": false
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "id",
+                      "field",
+                      "member"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "model": {
+                        "const": "Channel"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The Channel"
+                      },
+                      "field": {
+                        "const": "publishers"
+                      },
+                      "member": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The Device to add or take out"
+                      },
+                      "remove": {
+                        "type": "boolean",
+                        "default": false
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "id",
+                      "field",
+                      "member"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The tenant the person works in"
+                      },
+                      "model": {
+                        "const": "Channel"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The Channel"
+                      },
+                      "field": {
+                        "const": "subscribers"
+                      },
+                      "member": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The Device to add or take out"
+                      },
+                      "remove": {
+                        "type": "boolean",
+                        "default": false
+                      }
+                    },
+                    "required": [
+                      "model",
+                      "id",
+                      "field",
+                      "member"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/grants": {
+      "get": {
+        "operationId": "shares",
+        "summary": "Who a record is shared with, for whoever may share it",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "grant": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "What it is shared as, the `template`"
+                          },
+                          "principal_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The person it is shared with"
+                          },
+                          "group_type": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "group_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The group it is shared with, in place of a person"
+                          },
+                          "expires_at": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is wrong, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "resource_type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GroupDevice",
+                "Channel",
+                "GroupChannel",
+                "Publisher",
+                "Subscriber",
+                "Dashboard",
+                "Report",
+                "Rule",
+                "Group"
+              ]
+            }
+          },
+          {
+            "name": "resource_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "share",
+        "summary": "Share a record with one person (`principal`) or one group (`group`). The same share again only changes when it ends",
+        "responses": {
+          "201": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is wrong, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "template": {
+                        "type": "string",
+                        "enum": [
+                          "manager",
+                          "technician",
+                          "viewer"
+                        ]
+                      },
+                      "resource": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "GroupDevice"
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "principal": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "human",
+                              "service",
+                              "application"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "group": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "Group",
+                              "Team"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "expires_at": {
+                        "type": "integer",
+                        "description": "Seconds since 1970, UTC"
+                      }
+                    },
+                    "required": [
+                      "template",
+                      "resource"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "template": {
+                        "type": "string",
+                        "enum": [
+                          "manager",
+                          "publisher",
+                          "subscriber",
+                          "viewer"
+                        ]
+                      },
+                      "resource": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "Channel"
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "principal": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "human",
+                              "service",
+                              "application"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "group": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "Group",
+                              "Team"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "expires_at": {
+                        "type": "integer",
+                        "description": "Seconds since 1970, UTC"
+                      }
+                    },
+                    "required": [
+                      "template",
+                      "resource"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "template": {
+                        "type": "string",
+                        "enum": [
+                          "manager",
+                          "viewer"
+                        ]
+                      },
+                      "resource": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "GroupChannel"
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "principal": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "human",
+                              "service",
+                              "application"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "group": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "Group",
+                              "Team"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "expires_at": {
+                        "type": "integer",
+                        "description": "Seconds since 1970, UTC"
+                      }
+                    },
+                    "required": [
+                      "template",
+                      "resource"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "template": {
+                        "type": "string",
+                        "enum": [
+                          "manager",
+                          "technician"
+                        ]
+                      },
+                      "resource": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "Publisher"
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "principal": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "human",
+                              "service",
+                              "application"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "group": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "Group",
+                              "Team"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "expires_at": {
+                        "type": "integer",
+                        "description": "Seconds since 1970, UTC"
+                      }
+                    },
+                    "required": [
+                      "template",
+                      "resource"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "template": {
+                        "type": "string",
+                        "enum": [
+                          "manager",
+                          "technician"
+                        ]
+                      },
+                      "resource": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "Subscriber"
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "principal": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "human",
+                              "service",
+                              "application"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "group": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "Group",
+                              "Team"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "expires_at": {
+                        "type": "integer",
+                        "description": "Seconds since 1970, UTC"
+                      }
+                    },
+                    "required": [
+                      "template",
+                      "resource"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "template": {
+                        "type": "string",
+                        "enum": [
+                          "dashboard_editor",
+                          "dashboard_viewer"
+                        ]
+                      },
+                      "resource": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "Dashboard"
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "principal": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "human",
+                              "service",
+                              "application"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "group": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "Group",
+                              "Team"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "expires_at": {
+                        "type": "integer",
+                        "description": "Seconds since 1970, UTC"
+                      }
+                    },
+                    "required": [
+                      "template",
+                      "resource"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "template": {
+                        "type": "string",
+                        "enum": [
+                          "report_editor",
+                          "report_viewer"
+                        ]
+                      },
+                      "resource": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "Report"
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "principal": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "human",
+                              "service",
+                              "application"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "group": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "Group",
+                              "Team"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "expires_at": {
+                        "type": "integer",
+                        "description": "Seconds since 1970, UTC"
+                      }
+                    },
+                    "required": [
+                      "template",
+                      "resource"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "template": {
+                        "type": "string",
+                        "enum": [
+                          "alarm_handler",
+                          "rule_editor",
+                          "rule_viewer"
+                        ]
+                      },
+                      "resource": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "Rule"
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "principal": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "human",
+                              "service",
+                              "application"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "group": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "Group",
+                              "Team"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "expires_at": {
+                        "type": "integer",
+                        "description": "Seconds since 1970, UTC"
+                      }
+                    },
+                    "required": [
+                      "template",
+                      "resource"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "tenant_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "template": {
+                        "type": "string",
+                        "enum": [
+                          "manager",
+                          "technician",
+                          "viewer"
+                        ]
+                      },
+                      "resource": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "Group"
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "principal": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "human",
+                              "service",
+                              "application"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "group": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "id"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "Group",
+                              "Team"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      },
+                      "expires_at": {
+                        "type": "integer",
+                        "description": "Seconds since 1970, UTC"
+                      }
+                    },
+                    "required": [
+                      "template",
+                      "resource"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/grants/{id}": {
+      "delete": {
+        "operationId": "unshare",
+        "summary": "Stop sharing: take one of the `shares` back",
+        "responses": {
+          "2XX": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "The request is wrong, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The rules do not allow it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "tenant_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "cookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "atom_token"
+      }
+    },
+    "schemas": {
+      "Human": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "HumanUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "Device": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deviceTypeVersion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a DeviceTypeVersion"
+          },
+          "external_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isGateway": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "metadata": {},
+          "tags": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "DeviceUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "deviceTypeVersion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a DeviceTypeVersion"
+          },
+          "external_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 255,
+            "pattern": "(?s)^[^[:space:]](.*[^[:space:]])?$"
+          },
+          "isGateway": {
+            "type": "boolean"
+          },
+          "metadata": {},
+          "tags": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        }
+      },
+      "DeviceType": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Seconds since 1970, UTC"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "active",
+              "deprecated",
+              "disabled",
+              null
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Seconds since 1970, UTC"
+          },
+          "workspace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Workspace"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "DeviceTypeCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "deprecated",
+              "disabled"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "name"
+        ]
+      },
+      "DeviceTypeUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "deprecated",
+              "disabled"
+            ]
+          }
+        }
+      },
+      "DeviceTypeVersion": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "capabilities": {},
+          "createdAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Seconds since 1970, UTC"
+          },
+          "deviceType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a DeviceType"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "draft",
+              "active",
+              "deprecated",
+              null
+            ]
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "workspace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Workspace"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "DeviceTypeVersionCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "capabilities": {},
+          "deviceType": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of a DeviceType"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active",
+              "deprecated"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "capabilities",
+          "deviceType",
+          "version"
+        ]
+      },
+      "DeviceTypeVersionUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "capabilities": {},
+          "deviceType": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of a DeviceType"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active",
+              "deprecated"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          }
+        }
+      },
+      "GatewayLink": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "address": {},
+          "createdAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Seconds since 1970, UTC"
+          },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Device"
+          },
+          "gateway": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Device"
+          },
+          "workspace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Workspace"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "GatewayLinkCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "address": {},
+          "device": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of a Device"
+          },
+          "gateway": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of a Device"
+          }
+        },
+        "required": [
+          "device",
+          "gateway"
+        ]
+      },
+      "GatewayLinkUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "address": {},
+          "device": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of a Device"
+          },
+          "gateway": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of a Device"
+          }
+        }
+      },
+      "GroupDevice": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Device"
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Group"
+          },
+          "workspace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Workspace"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "Channel": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Seconds since 1970, UTC"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "metadata": {},
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "route": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Seconds since 1970, UTC"
+          },
+          "workspace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Workspace"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "ChannelCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "metadata": {},
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254
+          },
+          "route": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+          },
+          "tags": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "ChannelUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "metadata": {},
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254
+          },
+          "route": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+          },
+          "tags": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        }
+      },
+      "GroupChannel": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Channel"
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Group"
+          },
+          "workspace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Workspace"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "Publisher": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Channel"
+          },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Device"
+          },
+          "workspace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Workspace"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "Subscriber": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Channel"
+          },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Device"
+          },
+          "workspace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Workspace"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "Dashboard": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Seconds since 1970, UTC"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "layout": {},
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Human"
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "shared": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "tags": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Seconds since 1970, UTC"
+          },
+          "workspace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Workspace"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "DashboardCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          },
+          "layout": {},
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254
+          },
+          "owner": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of a Human"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "tags": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "name",
+          "owner"
+        ]
+      },
+      "DashboardUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          },
+          "layout": {},
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254
+          },
+          "owner": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of a Human"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "tags": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        }
+      },
+      "Report": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Seconds since 1970, UTC"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Seconds since 1970, UTC"
+          },
+          "workspace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Workspace"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "ReportCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "ReportUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254
+          }
+        }
+      },
+      "Rule": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Seconds since 1970, UTC"
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "input": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Channel"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Seconds since 1970, UTC"
+          },
+          "workspace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Workspace"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "RuleCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "input": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Channel"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254
+          },
+          "tags": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "RuleUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "input": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Channel"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254
+          },
+          "tags": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        }
+      },
+      "Group": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Seconds since 1970, UTC"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metadata": {},
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Group"
+          },
+          "tags": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Seconds since 1970, UTC"
+          },
+          "workspace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Workspace"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "GroupCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          },
+          "metadata": {},
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Group"
+          },
+          "tags": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "GroupUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          },
+          "metadata": {},
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Group"
+          },
+          "tags": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          }
+        }
+      },
+      "Team": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Seconds since 1970, UTC"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workspace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Workspace"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "TeamCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "TeamUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 0,
+            "maxLength": 1024
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254
+          }
+        }
+      },
+      "TeamMember": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Seconds since 1970, UTC"
+          },
+          "person": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Human"
+          },
+          "team": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Team"
+          },
+          "workspace": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of a Workspace"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "TeamMemberCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "person": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of a Human"
+          },
+          "team": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The id of a Team"
+          }
+        },
+        "required": [
+          "person",
+          "team"
+        ]
+      },
+      "Workspace": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time_zone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "WorkspaceUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254
+          },
+          "time_zone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      }
+    }
+  }
+}

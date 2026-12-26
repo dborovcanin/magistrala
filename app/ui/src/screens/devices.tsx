@@ -1,0 +1,750 @@
+// Copyright (c) Abstract Machines
+// SPDX-License-Identifier: Apache-2.0
+
+import { useQuery } from "@tanstack/react-query";
+import { Ellipsis, KeyRound, Plus, Power, RadioTower, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { useParams } from "react-router";
+import * as atom from "../api/atom";
+import { To, useApp, useChanged, useGo, useMay, useParts, useRecord, useRecords } from "../lib/app";
+import { common, RecordForm } from "../ui/form";
+import {
+  Ago,
+  Badge,
+  Button,
+  buttonClass,
+  Card,
+  Choice,
+  Confirm,
+  Dialog,
+  Empty,
+  Field,
+  Menu,
+  Problem,
+  State,
+  Tags,
+  useToast,
+} from "../ui/kit";
+import { type Column, RecordList } from "../ui/list";
+import { Part } from "../ui/parts";
+import { type Option, Picker } from "../ui/picker";
+import { Readings } from "../ui/readings";
+import { Loaded, Screen } from "../ui/screen";
+import { ShareButton } from "../ui/share";
+import { Connect } from "./connect";
+
+export const FLEET: [string, string, ("operator" | "member")?][] = [
+  ["/devices", "Devices"],
+  ["/groups", "Groups"],
+  ["/device-types", "Types"],
+  ["/setup", "First settings", "operator"],
+];
+
+/** "Water Meter 2", for every version of every type. */
+export function useTypeNames() {
+  const versions = useRecords("DeviceTypeVersion", { joins: ["deviceType"], limit: 200 });
+  const all = (versions.data?.items ?? []).map(v => ({
+    id: v.id,
+    type: v.deviceType ?? "",
+    version: v.version ?? 0,
+    status: v.status,
+    name: `${v["deviceType.name"] ?? "Type"} v${v.version}`,
+  }));
+  return { all, nameOf: (id?: string | null) => all.find(v => v.id === id)?.name };
+}
+
+type Kind = "all" | "device" | "gateway";
+
+export function Devices() {
+  const { is } = useApp();
+  const types = useTypeNames();
+  const [kind, setKind] = useState<Kind>("all");
+  const columns: Column<atom.Row<"Device">>[] = [
+    {
+      field: "name",
+      title: "Name",
+      sort: true,
+      show: d => d.name,
+    },
+    {
+      field: "external_id",
+      title: "Serial",
+      sort: true,
+      show: d => <span className="mono">{d.external_id}</span>,
+    },
+    { field: "deviceTypeVersion", title: "Type", extra: true, show: d => types.nameOf(d.deviceTypeVersion) },
+    {
+      field: "isGateway",
+      title: "Kind",
+      extra: true,
+      show: d => (d.isGateway ? <Badge plain>Gateway</Badge> : <span className="soft">Device</span>),
+    },
+    { field: "status", title: "State", show: d => <State of={d.status} /> },
+    { field: "tags", title: "Tags", extra: true, show: d => <Tags of={d.tags} /> },
+  ];
+  return (
+    <Screen
+      id="devices"
+      title="Devices"
+      sections={FLEET}
+      actions={
+        is("admin") && (
+          <To className={buttonClass({ look: "main" })} to="/add-device">
+            <Plus size={15} /> Add device
+          </To>
+        )
+      }
+    >
+      <RecordList
+        model="Device"
+        columns={columns}
+        path={d => `/device/${d.id}`}
+        search="Find by name, serial or tag"
+        filters={kind === "all" ? [] : [{ field: "isGateway", op: "eq", value: kind === "gateway" }]}
+        controls={
+          <Choice
+            label="Kind"
+            value={kind}
+            options={[
+              ["all", "All"],
+              ["device", "Devices"],
+              ["gateway", "Gateways"],
+            ]}
+            onChange={setKind}
+          />
+        }
+        empty={
+          <Empty title="No devices yet">
+            <p>
+              {is("admin")
+                ? "Add the first one: you give it a name and a serial, and get the key it signs in with."
+                : is("viewer")
+                  ? "An admin of the workspace can add them."
+                  : "Devices that somebody shares with you appear here."}
+            </p>
+          </Empty>
+        }
+      />
+    </Screen>
+  );
+}
+
+export function Device() {
+  const { id = "" } = useParams();
+  const { workspace, is } = useApp();
+  const say = useToast();
+  const go = useGo();
+  const changed = useChanged();
+  const device = useRecord("Device", id);
+  const { may, ready } = useMay("Device", id);
+  const types = useTypeNames();
+  const [asks, setAsks] = useState<"delete" | "disable" | "key">();
+  const mine = (field: string): atom.Filter[] => [{ field, op: "eq", value: id }];
+  const publishes = useParts("Publisher", { filters: mine("device"), joins: ["channel"] });
+  const listens = useParts("Subscriber", { filters: mine("device"), joins: ["channel"] });
+  const links = useRecords("GatewayLink", { filters: mine("device"), joins: ["gateway"] });
+  const behind = useParts(
+    "GatewayLink",
+    { filters: mine("gateway"), joins: ["device"] },
+    Boolean(device.data?.isGateway),
+  );
+  const groups = useRecords("GroupDevice", { filters: mine("device"), joins: ["group"] }, is("viewer"));
+  const heard = useHeard(device.data, links.data?.items.flatMap(l => l.gateway ?? []) ?? []);
+
+  return (
+    <Loaded of={device} and={ready && !publishes.isPending && !listens.isPending && !links.isPending}>
+      {d => {
+        const on = d.status !== "inactive";
+        const none = is("viewer") ? "No channel yet" : "None that you can see";
+        const connections = (rows: typeof publishes | typeof listens) =>
+          rows.items?.map(p => ({
+            id: p.channel ?? p.id,
+            name: String(p["channel.name"] ?? "A channel you can't see"),
+            to: p["channel.name"] ? `/channel/${p.channel}` : undefined,
+          }));
+        const connect = (field: string, channel: string, gone?: boolean) =>
+          atom.setMember(workspace.id, "Channel", channel, field, id, gone);
+        return (
+          <Screen
+            id="device"
+            title={d.name ?? "Device"}
+            named
+            back={["/devices", "Devices"]}
+            beside={
+              <>
+                {d.status && (
+                  <span data-field="status">
+                    <State of={d.status} />
+                  </span>
+                )}
+                {d.isGateway && (
+                  <span data-field="isGateway">
+                    <Badge plain>
+                      <RadioTower size={12} /> Gateway
+                    </Badge>
+                  </span>
+                )}
+              </>
+            }
+            actions={
+              <>
+                {may("update") && (
+                  <To className="button" to={`/edit-device/${id}`} data-action="update">
+                    Edit
+                  </To>
+                )}
+                {may("manage_access") && is("operator") && (
+                  <ShareButton model="Device" id={id} name={d.name ?? "device"} />
+                )}
+                {may("manage_credentials") && (
+                  <Menu label="More" button={<Ellipsis size={16} />}>
+                    <button type="button" onClick={() => setAsks("key")}>
+                      <KeyRound size={14} /> Keys
+                    </button>
+                    {is("admin") && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            on
+                              ? setAsks("disable")
+                              : atom
+                                  .setEnabled(id, true)
+                                  .then(changed)
+                                  .then(() => say("Enabled"))
+                          }
+                        >
+                          <Power size={14} /> {on ? "Disable" : "Enable"}
+                        </button>
+                        <button type="button" className="danger" onClick={() => setAsks("delete")}>
+                          <Trash2 size={14} /> Delete
+                        </button>
+                      </>
+                    )}
+                  </Menu>
+                )}
+              </>
+            }
+          >
+            <div className="split">
+              <div className="stack">
+                {heard.length > 0 && may("read_messages") ? (
+                  <Readings key={id} channels={heard} device={{ id, serial: d.external_id }} />
+                ) : (
+                  <Card title="Messages">
+                    <Empty
+                      tight
+                      title={
+                        is("viewer")
+                          ? "It isn't connected to a channel, so there is nothing it could have sent."
+                          : may("read_messages")
+                            ? "The channels that it sends to aren't shared with you."
+                            : "Its messages aren't shared with you."
+                      }
+                    />
+                  </Card>
+                )}
+                <div className="pair">
+                  <Part
+                    title="Sends to"
+                    model="Publisher"
+                    items={connections(publishes)}
+                    of={publishes}
+                    none={links.data?.items.length ? "Its gateways send for it." : none}
+                    add={
+                      is("operator")
+                        ? { kind: "channel", label: "Connect", on: c => connect("publishers", c) }
+                        : undefined
+                    }
+                    take={
+                      is("operator")
+                        ? { label: "Disconnect from", on: i => connect("publishers", i.id, true) }
+                        : undefined
+                    }
+                  />
+                  <Part
+                    title="Listens to"
+                    model="Subscriber"
+                    items={connections(listens)}
+                    of={listens}
+                    none={none}
+                    add={
+                      is("operator")
+                        ? { kind: "channel", label: "Connect", on: c => connect("subscribers", c) }
+                        : undefined
+                    }
+                    take={
+                      is("operator")
+                        ? { label: "Disconnect from", on: i => connect("subscribers", i.id, true) }
+                        : undefined
+                    }
+                  />
+                </div>
+              </div>
+              <div className="stack">
+                <Card title="Details">
+                  <dl className="facts">
+                    {d.external_id && (
+                      <>
+                        <dt>Serial</dt>
+                        <dd data-field="external_id" className="mono">
+                          {d.external_id}
+                        </dd>
+                      </>
+                    )}
+                    {d.deviceTypeVersion && (
+                      <>
+                        <dt>Type</dt>
+                        <dd data-field="deviceTypeVersion">
+                          <TypeLink version={d.deviceTypeVersion} types={types} />
+                        </dd>
+                      </>
+                    )}
+                    {d.tags && (
+                      <>
+                        <dt>Tags</dt>
+                        <dd data-field="tags">
+                          <Tags of={d.tags} />
+                        </dd>
+                      </>
+                    )}
+                    <Extra value={d.metadata} />
+                  </dl>
+                </Card>
+                {d.isGateway ? (
+                  <Part
+                    title="Devices it hears"
+                    model="GatewayLink"
+                    of={behind}
+                    items={behind.items?.map(l => linked(l, "device"))}
+                    none="None yet"
+                    add={
+                      is("operator")
+                        ? {
+                            kind: "behind",
+                            label: "Add",
+                            on: x => atom.create(workspace.id, "GatewayLink", { device: x, gateway: id }),
+                          }
+                        : undefined
+                    }
+                    take={
+                      is("operator")
+                        ? {
+                            label: "Take away",
+                            on: i => atom.remove(workspace.id, "GatewayLink", i.id.split("/")[0] ?? ""),
+                          }
+                        : undefined
+                    }
+                  />
+                ) : (
+                  <Part
+                    title="Heard by"
+                    model="GatewayLink"
+                    items={links.data?.items.map(l => linked(l, "gateway", is("operator")))}
+                    none={is("viewer") ? "It connects by itself." : none}
+                    add={
+                      is("operator") ? (
+                        <To
+                          className={buttonClass({ small: true, look: "quiet" })}
+                          data-action="create"
+                          to={`/new-gateway-link?device=${id}`}
+                        >
+                          <Plus size={14} /> Add gateway
+                        </To>
+                      ) : undefined
+                    }
+                    take={
+                      is("operator")
+                        ? {
+                            label: "Take away",
+                            on: i => atom.remove(workspace.id, "GatewayLink", i.id.split("/")[0] ?? ""),
+                          }
+                        : undefined
+                    }
+                  />
+                )}
+                {is("viewer") && (
+                  <Part
+                    title="In groups"
+                    set="groups"
+                    items={groups.data?.items.map(g => ({
+                      id: g.group ?? g.id,
+                      name: String(g["group.name"] ?? "A group"),
+                      to: `/group/${g.group}`,
+                    }))}
+                    none="In no group"
+                    add={
+                      is("operator")
+                        ? {
+                            kind: "group",
+                            label: "Add",
+                            on: g => atom.setMember(workspace.id, "Device", id, "groups", g),
+                          }
+                        : undefined
+                    }
+                    take={
+                      is("operator")
+                        ? {
+                            label: "Take out of",
+                            on: i => atom.setMember(workspace.id, "Device", id, "groups", i.id, true),
+                          }
+                        : undefined
+                    }
+                  />
+                )}
+              </div>
+            </div>
+            {asks === "key" && <Keys id={id} name={d.name ?? "device"} onClose={() => setAsks(undefined)} />}
+            {asks === "disable" && (
+              <Confirm
+                title={`Disable ${d.name}?`}
+                act="Disable"
+                onClose={() => setAsks(undefined)}
+                onAct={() => atom.setEnabled(id, false).then(changed)}
+              >
+                It can no longer connect, until you enable it again. Its settings and messages stay.
+              </Confirm>
+            )}
+            {asks === "delete" && (
+              <Confirm
+                title={`Delete ${d.name}?`}
+                act="Delete"
+                onClose={() => setAsks(undefined)}
+                onAct={async () => {
+                  await atom.deleteEntity(id);
+                  go("/devices");
+                  await changed();
+                  say("Deleted");
+                }}
+              >
+                The device and its keys are gone for good, and it can no longer connect. Messages that it sent
+                stay on their channels.
+              </Confirm>
+            )}
+          </Screen>
+        );
+      }}
+    </Loaded>
+  );
+}
+
+/** A link's other side. Its item is taken away by the link, not the device. */
+function linked(l: atom.Row<"GatewayLink">, side: "device" | "gateway", edit?: boolean) {
+  const name = l[`${side}.name`];
+  return {
+    id: `${l.id}/${l[side]}`,
+    name: String(name ?? "A device you can't see"),
+    to: name ? `/device/${l[side]}` : undefined,
+    beside: edit && (
+      <To
+        className={buttonClass({ small: true, look: "quiet" })}
+        to={`/edit-gateway-link/${l.id}`}
+        title="How the gateway reaches it"
+      >
+        Address
+      </To>
+    ),
+  };
+}
+
+/**
+ * The channels where a device can be heard: its own, and those of its gateways.
+ * A guest may not see what is connected to what, so they choose among all the
+ * channels that are shared with them.
+ */
+function useHeard(device: atom.Row<"Device"> | undefined, gateways: string[]) {
+  const { is } = useApp();
+  const ids = device ? [device.id, ...gateways] : [];
+  const rows = useRecords(
+    "Publisher",
+    { filters: [{ field: "device", op: "in", values: ids }], joins: ["channel"] },
+    ids.length > 0,
+  );
+  const none = !is("viewer") && rows.data?.items.length === 0;
+  const shared = useRecords("Channel", { sort: { field: "name" }, limit: 50 }, none);
+  const found = new Map<string, string>();
+  for (const p of rows.data?.items ?? [])
+    if (p.channel && p["channel.name"]) found.set(p.channel, String(p["channel.name"]));
+  if (none) for (const c of shared.data?.items ?? []) found.set(c.id, c.name ?? "Channel");
+  return [...found].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function TypeLink({ version, types }: { version: string; types: ReturnType<typeof useTypeNames> }) {
+  const of = types.all.find(v => v.id === version);
+  return of ? <To to={`/device-type/${of.type}`}>{of.name}</To> : <>Unknown</>;
+}
+
+/** The person's own data on a record, as a list where it is one. */
+export function Extra({ value }: { value: unknown }) {
+  const data = typeof value === "string" ? JSON.parse(value) : value;
+  if (!data || (typeof data === "object" && !Object.keys(data).length)) return null;
+  return (
+    <>
+      <dt>Extra data</dt>
+      <dd data-field="metadata">
+        {typeof data === "object" && !Array.isArray(data) ? (
+          Object.entries(data).map(([key, v]) => (
+            <div key={key}>
+              <span className="soft">{key}:</span> {typeof v === "object" ? JSON.stringify(v) : String(v)}
+            </div>
+          ))
+        ) : (
+          <code>{JSON.stringify(data)}</code>
+        )}
+      </dd>
+    </>
+  );
+}
+
+function Keys({ id, name, onClose }: { id: string; name: string; onClose: () => void }) {
+  const [made, setMade] = useState<string>();
+  const [error, setError] = useState<unknown>();
+  const keys = useQuery({
+    queryKey: ["keys", id],
+    queryFn: ({ signal }) => atom.credentials(id, { signal }),
+  });
+  const active = keys.data?.items.filter(k => k.status === "active" && k.kind === "shared_key") ?? [];
+  const run = (act: () => Promise<unknown>) =>
+    act()
+      .then(() => keys.refetch())
+      .catch(setError);
+  if (made)
+    return (
+      <Dialog title={`New key of ${name}`} wide onClose={onClose}>
+        <Connect id={id} secret={made} />
+      </Dialog>
+    );
+  return (
+    <Dialog title={`Keys of ${name}`} onClose={onClose}>
+      <p className="soft">
+        A device signs in with its id and any of its keys. To change a key, make a new one, put it on the
+        device, then remove the old one.
+      </p>
+      <Problem error={error ?? keys.error} />
+      {active.length ? (
+        <ul className="items card">
+          {active.map(k => (
+            <li key={k.id}>
+              <KeyRound size={14} />
+              <span className="cut">
+                Made <Ago at={Date.parse(k.created_at)} />
+              </span>
+              <Button small look="danger" onClick={() => run(() => atom.revokeCredential(id, k.id))}>
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        !keys.isPending && <Empty tight title="It has no key, so it cannot connect." />
+      )}
+      <div className="row end">
+        <Button look="main" onClick={() => run(async () => setMade((await atom.createKey(id)).key))}>
+          New key
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+export function EditDevice() {
+  const { id = "" } = useParams();
+  const { workspace, is } = useApp();
+  const go = useGo();
+  const changed = useChanged();
+  const device = useRecord("Device", id);
+  const types = useTypeNames();
+  return (
+    <Loaded of={device} and={types.all.length > 0 || !device.data?.deviceTypeVersion}>
+      {d => (
+        <Screen id="edit-device" title={`Edit ${d.name}`} back={[`/device/${id}`, d.name ?? "Device"]} narrow>
+          {is("admin") && <NameForm key={d.name} id={id} name={d.name ?? ""} serial={d.external_id ?? ""} />}
+          <Card title="Settings">
+            <RecordForm
+              fields={[
+                {
+                  name: "deviceTypeVersion",
+                  label: "Type",
+                  kind: "one",
+                  hint: "Says what the device measures and which commands it takes.",
+                  options: [
+                    ["", "None"],
+                    ...types.all
+                      .filter(v => v.status === "active" || v.id === d.deviceTypeVersion)
+                      .map((v): [string, string] => [v.id, v.name]),
+                  ],
+                },
+                {
+                  name: "isGateway",
+                  label: "It is a gateway",
+                  kind: "yes",
+                  hint: "It sends messages for devices that can't reach the platform themselves.",
+                },
+                common.tags,
+                common.metadata,
+              ]}
+              from={d}
+              send="Save"
+              action="update"
+              back={`/device/${id}`}
+              onSend={async values => {
+                await atom.update(workspace.id, "Device", id, values);
+                await changed();
+                go(`/device/${id}`);
+              }}
+            />
+          </Card>
+        </Screen>
+      )}
+    </Loaded>
+  );
+}
+
+/** A device's name and serial are its identity, which only an admin changes. */
+function NameForm({ id, name, serial }: { id: string; name: string; serial: string }) {
+  const changed = useChanged();
+  const say = useToast();
+  const [now, setNow] = useState({ name, serial });
+  const [error, setError] = useState<unknown>();
+  return (
+    <Card title="Identity">
+      <form
+        className="form"
+        onSubmit={async e => {
+          e.preventDefault();
+          setError(undefined);
+          try {
+            await atom.updateEntity(id, { name: now.name.trim(), external_id: now.serial.trim() || null });
+            await changed();
+            say("Saved");
+          } catch (e) {
+            setError(e);
+          }
+        }}
+      >
+        <Field label="Name">
+          {p => (
+            <input
+              {...p}
+              className="input"
+              required
+              value={now.name}
+              onChange={e => setNow({ ...now, name: e.target.value })}
+            />
+          )}
+        </Field>
+        <Field
+          label="Serial (optional)"
+          hint="Messages name the device by it, so change it only when the device's own serial changes."
+        >
+          {p => (
+            <input
+              {...p}
+              className="input mono"
+              value={now.serial}
+              onChange={e => setNow({ ...now, serial: e.target.value })}
+            />
+          )}
+        </Field>
+        <Problem error={error} />
+        <div className="row">
+          <Button type="submit" disabled={!now.name.trim() || (now.name === name && now.serial === serial)}>
+            Save identity
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+export function AddDevice() {
+  const { workspace } = useApp();
+  const changed = useChanged();
+  const types = useTypeNames();
+  const [channel, setChannel] = useState<Option | null>(null);
+  const [listens, setListens] = useState(true);
+  const [made, setMade] = useState<{ id: string; name: string; key: string; channel?: Option }>();
+  if (made)
+    return (
+      <Screen id="add-device" title={`${made.name} is ready`} back={["/devices", "Devices"]} narrow>
+        <Card title="Connect it">
+          <Connect id={made.id} secret={made.key} channel={made.channel} />
+        </Card>
+        <div className="row">
+          <To className={buttonClass({ look: "main" })} to={`/device/${made.id}`}>
+            Open the device
+          </To>
+          <Button onClick={() => setMade(undefined)}>Add another</Button>
+        </div>
+      </Screen>
+    );
+  return (
+    <Screen id="add-device" title="Add a device" back={["/devices", "Devices"]} narrow>
+      <Card title="About the device">
+        <RecordForm
+          fields={[
+            { ...common.name, placeholder: "Water meter, cellar" },
+            {
+              name: "external_id",
+              label: "Serial",
+              hint: "As it is printed on the device, or as the device names itself in messages.",
+            },
+            {
+              name: "deviceTypeVersion",
+              label: "Type",
+              kind: "one",
+              options: [
+                ["", "None"],
+                ...types.all.filter(v => v.status === "active").map((v): [string, string] => [v.id, v.name]),
+              ],
+            },
+            {
+              name: "isGateway",
+              label: "It is a gateway",
+              kind: "yes",
+              hint: "It sends messages for devices that can't reach the platform themselves.",
+            },
+            common.tags,
+          ]}
+          send="Add device"
+          back="/devices"
+          onSend={async ({ name, external_id, ...values }) => {
+            // Several steps, as its identity, its record and its key are kept
+            // apart. When one fails there is no half-made device left.
+            const entity = await atom.createEntity({
+              kind: "device",
+              name: String(name),
+              external_id: external_id ? String(external_id) : undefined,
+              tenant_id: workspace.id,
+            });
+            try {
+              await atom.addMember(workspace.id, entity.id, []);
+              await atom.update(workspace.id, "Device", entity.id, values);
+              if (channel) {
+                await atom.setMember(workspace.id, "Channel", channel.id, "publishers", entity.id);
+                if (listens)
+                  await atom.setMember(workspace.id, "Channel", channel.id, "subscribers", entity.id);
+              }
+              const { key } = await atom.createKey(entity.id);
+              setMade({ id: entity.id, name: String(name), key, channel: channel ?? undefined });
+            } catch (error) {
+              await atom.deleteEntity(entity.id).catch(() => {});
+              throw error;
+            }
+            await changed();
+          }}
+        >
+          <Field label="Channel (optional)" hint="Where it sends its messages. You can connect it later too.">
+            {props => <Picker {...props} kind="channel" value={channel} onChange={setChannel} />}
+          </Field>
+          {channel && (
+            <label className="check">
+              <input type="checkbox" checked={listens} onChange={e => setListens(e.target.checked)} />
+              It also listens to this channel
+            </label>
+          )}
+        </RecordForm>
+      </Card>
+    </Screen>
+  );
+}

@@ -1,0 +1,341 @@
+// Copyright (c) Abstract Machines
+// SPDX-License-Identifier: Apache-2.0
+
+// Atom: who is who, what there is, and who may do what.
+
+import { ApiError, call, query, renew } from "./client";
+import type { components } from "./schema";
+
+type Schemas = components["schemas"];
+
+export interface Models {
+  Human: Schemas["Human"];
+  Device: Schemas["Device"] & { status?: string };
+  DeviceType: Schemas["DeviceType"];
+  DeviceTypeVersion: Schemas["DeviceTypeVersion"];
+  GatewayLink: Schemas["GatewayLink"];
+  Channel: Schemas["Channel"];
+  Publisher: Schemas["Publisher"];
+  Subscriber: Schemas["Subscriber"];
+  Group: Schemas["Group"];
+  GroupDevice: Schemas["GroupDevice"];
+  GroupChannel: Schemas["GroupChannel"];
+  Rule: Schemas["Rule"];
+  Report: Schemas["Report"];
+  Dashboard: Schemas["Dashboard"];
+  Team: Schemas["Team"];
+  TeamMember: Schemas["TeamMember"];
+}
+export type Model = keyof Models;
+
+/** A record with the fields of those it was joined with, as `device.name`. */
+export type Row<M extends Model> = Models[M] & { [joined: `${string}.${string}`]: unknown };
+
+export interface Filter {
+  field: string;
+  op: "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "in" | "is_null" | "not_null";
+  value?: string | number | boolean;
+  values?: string[];
+}
+
+export interface ListQuery {
+  search?: string;
+  filters?: Filter[];
+  sort?: { field: string; desc?: boolean };
+  joins?: string[];
+  limit?: number;
+  /** The last record there is, with what it was sorted by. */
+  after?: { id: string; sort?: unknown };
+  total?: boolean;
+}
+
+export interface Page<T> {
+  items: T[];
+  total?: number;
+}
+
+type Signal = { signal?: AbortSignal };
+
+const app = <T>(what: string, body: unknown, signal?: AbortSignal) =>
+  call<T>(`/atom/app/${what}`, { method: "POST", body, signal });
+
+export const list = <M extends Model>(tenant: string, model: M, q: ListQuery = {}, { signal }: Signal = {}) =>
+  app<Page<Row<M>>>("list", { tenant_id: tenant, model, ...q, search: q.search || undefined }, signal);
+
+export const get = <M extends Model>(
+  tenant: string,
+  model: M,
+  id: string,
+  joins?: string[],
+  { signal }: Signal = {},
+) => app<Row<M>>("get", { tenant_id: tenant, model, id, joins }, signal);
+
+/** A field that holds JSON is written as text. */
+export const written = (values: object) =>
+  Object.fromEntries(
+    Object.entries(values).map(([key, v]) => [
+      key,
+      v !== null && typeof v === "object" ? JSON.stringify(v) : v,
+    ]),
+  );
+
+export const create = (tenant: string, model: Model, values: object) =>
+  app<{ id: string }>("create", { tenant_id: tenant, model, values: written(values) });
+
+/**
+ * Changes only the fields given. `revision` is the one that was read, for a
+ * model that counts them: nobody's change is lost.
+ */
+export async function update(tenant: string, model: Model, id: string, values: object, revision?: number) {
+  if (!Object.keys(values).length) return;
+  const change = { tenant_id: tenant, model, id, values: written(values), expected_revision: revision };
+  try {
+    await app<{ id: string }>("update", change);
+  } catch (error) {
+    if (revision !== undefined && error instanceof ApiError && error.status === 409)
+      throw new ApiError(409, "Somebody else changed it while you did. Load the page again to see it.");
+    throw error;
+  }
+}
+
+export const remove = (tenant: string, model: Model, id: string) =>
+  app<void>("delete", { tenant_id: tenant, model, id });
+
+export const setMember = (
+  tenant: string,
+  model: Model,
+  id: string,
+  field: string,
+  member: string,
+  gone = false,
+) => app<void>("members", { tenant_id: tenant, model, id, field, member, remove: gone });
+
+/** Everything the person may do with one record, in one question. */
+export async function access(
+  tenant: string,
+  model: Model | "Workspace",
+  id: string,
+  { signal }: Signal = {},
+): Promise<Set<string>> {
+  const answer = await app<{ actions: { action: string; allowed: boolean }[] }>(
+    "access",
+    { tenant_id: tenant, model, id },
+    signal,
+  );
+  return new Set(answer.actions.filter(a => a.allowed).map(a => a.action));
+}
+
+export interface Grant {
+  id: string;
+  grant?: string | null;
+  principal_id?: string | null;
+  group_type?: string | null;
+  group_id?: string | null;
+  expires_at?: number | null;
+}
+
+export const grants = (tenant: string, model: Model, id: string, { signal }: Signal = {}) =>
+  call<{ items: Grant[] }>(
+    `/atom/app/grants${query({ tenant_id: tenant, resource_type: model, resource_id: id })}`,
+    { signal },
+  );
+
+export const share = (
+  tenant: string,
+  model: Model,
+  id: string,
+  template: string,
+  who: { person: string } | { team: string },
+) =>
+  app<{ id: string }>("grants", {
+    tenant_id: tenant,
+    template,
+    resource: { type: model, id },
+    ...("person" in who
+      ? { principal: { type: "human", id: who.person } }
+      : { group: { type: "Team", id: who.team } }),
+  });
+
+export const unshare = (tenant: string, id: string) =>
+  call<void>(`/atom/app/grants/${id}${query({ tenant_id: tenant })}`, { method: "DELETE" });
+
+// Signing in
+
+export interface Session {
+  authenticated: boolean;
+  session?: { entityId: string };
+}
+
+export const session = () => call<Session>("/atom/auth/session", { once: true });
+export async function renewSession() {
+  if (!(await renew())) throw new ApiError(401, "");
+}
+export const signIn = (identifier: string, secret: string) =>
+  call<void>("/atom/auth/login", { body: { identifier, secret }, once: true });
+export const signOut = () => call<void>("/atom/auth/logout", { method: "POST", once: true });
+export const changePassword = (current: string, next: string) =>
+  call<void>("/atom/auth/password/change", { body: { current_password: current, new_password: next } });
+
+// An account of one's own. None of these need a session.
+
+export const publicConfig = () =>
+  call<{ self_registration_enabled: boolean }>("/atom/auth/public-config", { once: true });
+export const register = (name: string, email: string, password: string) =>
+  call<void>("/atom/auth/signup", { body: { name, email, password }, once: true });
+export const resendVerification = (email: string) =>
+  call<void>("/atom/auth/email/resend", { body: { email }, once: true });
+export const verifyEmail = (token: string) =>
+  call<{ verified: boolean }>(`/atom/auth/email/verify${query({ token })}`, { once: true });
+export const askPasswordReset = (email: string) =>
+  call<void>("/atom/auth/password/reset/request", { body: { email }, once: true });
+export const resetPassword = (token: string, password: string) =>
+  call<void>("/atom/auth/password/reset", { body: { token, password }, once: true });
+
+// Invitations by email
+
+export interface Invitation {
+  id: string;
+  invitee_email: string | null;
+  invitee_name: string | null;
+  roles: string[];
+  created_at: string;
+}
+/** The most members, or invitations, that Atom gives at once, whatever it is asked for. */
+const MOST = 100;
+
+export const invitations = (tenant: string, { signal }: Signal = {}) =>
+  call<Page<Invitation>>(`/atom/tenants/${tenant}/invitations${query({ state: "pending", limit: MOST })}`, {
+    signal,
+  });
+export const invite = (tenant: string, email: string, roles: string[]) =>
+  call<Invitation>(`/atom/tenants/${tenant}/invitations`, { body: { invitee_email: email, roles } });
+export const uninvite = (tenant: string, id: string) =>
+  call<void>(`/atom/tenants/${tenant}/invitations/${id}`, { method: "DELETE" });
+export const acceptInvitation = (token: string) =>
+  call<{ tenant_id: string }>("/atom/invitations/accept", { body: { token } });
+
+// Workspaces, and who is in them
+
+export interface Workspace {
+  id: string;
+  name: string;
+}
+export type Role = "admin" | "operator" | "viewer";
+export const ROLES: Role[] = ["admin", "operator", "viewer"];
+
+export const workspaces = () => call<Page<Workspace>>("/atom/tenants?limit=100");
+export const mayCreateWorkspace = async ({ signal }: Signal = {}) => {
+  const platform = { model: "Platform", id: "00000000-0000-0000-0000-000000000000", action: "create_tenant" };
+  return (await app<{ allowed: boolean }>("check", platform, signal)).allowed;
+};
+export const createWorkspace = (name: string) => call<Workspace>("/atom/tenants", { body: { name } });
+export const myRoles = (tenant: string) => call<{ roles: string[] }>(`/atom/tenants/${tenant}/my-roles`);
+
+export interface Entity {
+  id: string;
+  kind: string;
+  name: string;
+  external_id?: string | null;
+  tenant_id?: string | null;
+  status: string;
+  attributes: Record<string, unknown>;
+  created_at?: string;
+}
+
+export const members = (
+  tenant: string,
+  ask: { q?: string; id?: string; offset?: number; limit?: number },
+  { signal }: Signal = {},
+) =>
+  call<Page<Entity>>(`/atom/tenants/${tenant}/members${query({ ...ask, limit: ask.limit ?? MOST })}`, {
+    signal,
+  });
+/** People of other workspaces that may be added to this one. */
+export const assignable = (tenant: string, q: string, { signal }: Signal = {}) =>
+  call<Page<Entity>>(`/atom/tenants/${tenant}/assignable-entities${query({ q, limit: 20 })}`, { signal });
+/**
+ * The roles of these people. The memberships of a workspace hold its devices
+ * too, thousands of them, so each person is asked about, in one request.
+ */
+export async function rolesOf(tenant: string, ids: string[], { signal }: Signal = {}) {
+  type Answer = { data?: Record<string, { items: { entityId: string; roles: string[] }[] }> | null };
+  const held = new Map<string, string[]>();
+  if (!ids.length) return held;
+  const one = (id: string, i: number) =>
+    `p${i}: memberships(tenantId: "${tenant}", entityId: "${id}", limit: 1) { items { entityId roles } }`;
+  const body = { query: `{ ${ids.map(one).join("\n")} }` };
+  const { data } = await call<Answer>("/atom/graphql", { body, signal });
+  if (!data) throw new Error("Atom did not say who has which role.");
+  for (const { items } of Object.values(data)) for (const m of items) held.set(m.entityId, m.roles);
+  return held;
+}
+export const addMember = (tenant: string, id: string, roles: string[]) =>
+  call<void>(`/atom/tenants/${tenant}/members/${id}`, { method: "PUT", body: { roles } });
+export const setRoles = (tenant: string, id: string, roles: string[]) =>
+  call<void>(`/atom/tenants/${tenant}/members/${id}`, { method: "PATCH", body: { roles } });
+export const removeMember = (tenant: string, id: string) =>
+  call<void>(`/atom/tenants/${tenant}/members/${id}`, { method: "DELETE" });
+
+export interface Person {
+  id: string;
+  name: string;
+}
+
+/** People to choose from. Whoever may not see the members gets those they can. */
+export async function people(tenant: string, search: string, options: Signal = {}): Promise<Person[]> {
+  const [humans, all] = await Promise.all([
+    list(tenant, "Human", { search, limit: 50 }, options),
+    members(tenant, { q: search }, options).catch(() => ({ items: [] as Entity[] })),
+  ]);
+  const found = new Map<string, Person>();
+  for (const h of humans.items) if (h.name) found.set(h.id, { id: h.id, name: h.name });
+  for (const m of all.items) if (m.kind === "human") found.set(m.id, { id: m.id, name: m.name });
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The names of these people and teams, for those that the person may see. */
+export async function names(tenant: string, people: string[], teams: string[], options: Signal = {}) {
+  const ask = async (model: "Human" | "Team", ids: string[]) => {
+    if (!ids.length) return [];
+    const filters: Filter[] = [{ field: "id", op: "in", values: ids }];
+    return (await list(tenant, model, { filters, limit: ids.length }, options)).items;
+  };
+  const found = new Map<string, string>();
+  for (const r of (await Promise.all([ask("Human", people), ask("Team", teams)])).flat())
+    if (r.name) found.set(r.id, r.name);
+  // Whoever registered by themselves belongs to no workspace, and is only a member.
+  const others = people.filter(id => !found.has(id));
+  const rest = await Promise.all(
+    others.map(id => members(tenant, { id, limit: 1 }, options).catch(() => ({ items: [] as Entity[] }))),
+  );
+  for (const m of rest.flatMap(p => p.items)) found.set(m.id, m.name);
+  return found;
+}
+
+// People and devices themselves
+
+export const createEntity = (
+  entity: Pick<Entity, "kind" | "name"> & { external_id?: string; tenant_id?: string },
+) => call<Entity>("/atom/entities", { body: { attributes: {}, ...entity } });
+export const updateEntity = (id: string, values: { name?: string; external_id?: string | null }) =>
+  call<Entity>(`/atom/entities/${id}`, { method: "PATCH", body: values });
+export const entity = (id: string, { signal }: Signal = {}) =>
+  call<Entity>(`/atom/entities/${id}`, { signal });
+export const setEnabled = (id: string, enabled: boolean) =>
+  call<void>(`/atom/entities/${id}/${enabled ? "enable" : "disable"}`, { method: "POST" });
+export const deleteEntity = (id: string) => call<void>(`/atom/entities/${id}`, { method: "DELETE" });
+export const setPassword = (id: string, password: string) =>
+  call<void>(`/atom/entities/${id}/password`, { method: "PUT", body: { password } });
+
+export interface Credential {
+  id: string;
+  kind: string;
+  status: string;
+  created_at: string;
+}
+export const credentials = (id: string, { signal }: Signal = {}) =>
+  call<Page<Credential>>(`/atom/entities/${id}/credentials`, { signal });
+export const createKey = (id: string) =>
+  call<{ credential_id: string; key: string }>(`/atom/entities/${id}/shared-keys`, { body: {} });
+export const revokeCredential = (entity: string, id: string) =>
+  call<void>(`/atom/entities/${entity}/credentials/${id}`, { method: "DELETE" });
