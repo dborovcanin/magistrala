@@ -104,6 +104,11 @@ linters:
           - errchkjson
           - goconst
         path: (.+)_test\.go$
+      # Written for tests, outside test files.
+      - linters:
+          - errchkjson
+          - goconst
+        path: (atomtest|smoke)/
       - path: (.+)\.go$
         text: |-
           string `Usage:
