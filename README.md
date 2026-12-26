@@ -31,7 +31,7 @@ make run_latest args=-d
 ```
 
 The first run generates certificates and secrets, then pulls the images. When it
-finishes, open **http://localhost:3000** and sign in:
+finishes, open **http://localhost** and sign in:
 
 | Username | Password   |
 | -------- | ---------- |
@@ -45,12 +45,12 @@ Stop the stack with `make run_latest down`.
 
 ### Send your first message
 
-1. Create a workspace and open it. Its ID is in the page URL.
-2. Under **Channels**, create a channel.
-3. Under **Devices**, create a device and choose its **Key**.
-4. In the device's **Connections** tab, connect the channel with **Publish** and
-   **Subscribe**.
-5. Publish as the device, using the IDs from the UI:
+1. Sign in and create a workspace.
+2. Under **Channels**, press **New channel** and name it.
+3. Under **Devices**, press **Add device**. Give it a name, and choose the
+   channel.
+4. The page then shows the device's key, once, and commands that send a first
+   message over MQTT, HTTP, CoAP or WebSocket. Copy one into a terminal:
 
 ```bash
 curl -i -u "<device_id>:<device_key>" \
@@ -59,7 +59,8 @@ curl -i -u "<device_id>:<device_key>" \
   http://localhost/http/m/<workspace_id>/c/<channel_id>
 ```
 
-A `200` means the message was accepted. The same credentials and topic work over
+A `200` means the message was accepted, and the device's page has it in a
+chart. The same credentials and topic work over
 MQTT on port `1883`:
 
 ```bash
