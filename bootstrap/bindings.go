@@ -36,6 +36,7 @@ const (
 	snapshotKeyName        = "name"
 	snapshotKeyWorkspaceID = "workspace_id"
 	snapshotKeyIdentity    = "identity"
+	snapshotKeyExternalID  = "external_id"
 	snapshotKeyRoute       = "route"
 	snapshotKeyTopic       = "topic"
 	snapshotKeySecret      = "secret"

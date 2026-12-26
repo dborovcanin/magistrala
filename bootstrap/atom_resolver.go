@@ -10,67 +10,74 @@ import (
 
 	"github.com/absmach/magistrala/pkg/atom"
 	"github.com/absmach/magistrala/pkg/errors"
-	svcerr "github.com/absmach/magistrala/pkg/errors/service"
+	"github.com/absmach/magistrala/pkg/messaging"
 )
 
-type atomResourceReader interface {
-	GetEntity(context.Context, string) (atom.Entity, error)
-	GetResource(context.Context, string) (atom.Resource, error)
+const (
+	bindingDevice  = "device"
+	bindingChannel = "channel"
+)
+
+type atomResolver struct{ client *atom.Client }
+
+// NewAtomResolver returns a resolver that reads devices and channels from Atom
+// as the caller, so nobody binds what they cannot see. A snapshot has only the
+// fields named here, and none of them is secret.
+func NewAtomResolver(client *atom.Client) BindingResolver {
+	return atomResolver{client: client}
 }
 
-type atomResolver struct{ client atomResourceReader }
-
-// NewAtomResolver resolves device and channel bindings from Atom. It copies
-// only explicitly allow-listed, non-secret fields into bootstrap snapshots.
-func NewAtomResolver(client atomResourceReader) BindingResolver {
-	return &atomResolver{client: client}
-}
-
-func (r *atomResolver) Resolve(ctx context.Context, req ResolveRequest) ([]BindingSnapshot, error) {
+func (r atomResolver) Resolve(ctx context.Context, req ResolveRequest) ([]BindingSnapshot, error) {
+	caller, workspace := r.client.WithToken(req.Token), req.Enrollment.WorkspaceID
 	result := make([]BindingSnapshot, 0, len(req.Requested))
 	for _, binding := range req.Requested {
-		var snapshot BindingSnapshot
+		var values map[string]any
 		var err error
 		switch binding.Type {
-		case "device":
-			snapshot, err = r.entity(ctx, req.Enrollment.WorkspaceID, binding)
-		case "channel":
-			snapshot, err = r.resource(ctx, req.Enrollment.WorkspaceID, binding)
+		case bindingDevice:
+			values, err = deviceValues(ctx, caller, workspace, binding.ResourceID)
+		case bindingChannel:
+			values, err = channelValues(ctx, caller, workspace, binding.ResourceID)
 		default:
 			err = errors.NewRequestError(fmt.Sprintf("unsupported binding type %q", binding.Type))
 		}
 		if err != nil {
-			return nil, err
+			return nil, atom.ServiceError(err)
 		}
-		result = append(result, snapshot)
+		result = append(result, BindingSnapshot{
+			Slot: binding.Slot, Type: binding.Type, ResourceID: binding.ResourceID, Snapshot: values, UpdatedAt: time.Now().UTC(),
+		})
 	}
 	return result, nil
 }
 
-func (r *atomResolver) entity(ctx context.Context, tenantID string, binding BindingRequest) (BindingSnapshot, error) {
-	entity, err := r.client.GetEntity(ctx, binding.ResourceID)
-	if err != nil || entity.TenantID != tenantID || entity.Kind != "device" {
-		return BindingSnapshot{}, errors.Wrap(svcerr.ErrNotFound, fmt.Errorf("device %q not found in tenant", binding.ResourceID))
+func deviceValues(ctx context.Context, caller *atom.Client, workspace, id string) (map[string]any, error) {
+	device, err := caller.GetDevice(ctx, workspace, id)
+	if err != nil {
+		return nil, err
 	}
-	values := map[string]any{snapshotKeyID: entity.ID, snapshotKeyName: entity.Name, snapshotKeyWorkspaceID: entity.TenantID}
-	copyStringAttribute(values, entity.Attributes, snapshotKeyIdentity)
-	copyStringAttribute(values, entity.Attributes, snapshotKeyRoute)
-	return BindingSnapshot{Slot: binding.Slot, Type: binding.Type, ResourceID: binding.ResourceID, Snapshot: values, UpdatedAt: time.Now().UTC()}, nil
+	values := map[string]any{
+		snapshotKeyID: device.ID, snapshotKeyName: device.Name, snapshotKeyWorkspaceID: workspace,
+		// What a device signs in to the broker with is its id.
+		snapshotKeyIdentity: device.ID,
+	}
+	if device.ExternalID != "" {
+		values[snapshotKeyExternalID] = device.ExternalID
+	}
+	return values, nil
 }
 
-func (r *atomResolver) resource(ctx context.Context, tenantID string, binding BindingRequest) (BindingSnapshot, error) {
-	resource, err := r.client.GetResource(ctx, binding.ResourceID)
-	if err != nil || resource.TenantID != tenantID || resource.Kind != atom.KindChannel {
-		return BindingSnapshot{}, errors.Wrap(svcerr.ErrNotFound, fmt.Errorf("channel %q not found in tenant", binding.ResourceID))
+func channelValues(ctx context.Context, caller *atom.Client, workspace, id string) (map[string]any, error) {
+	channel, err := caller.GetChannel(ctx, workspace, id)
+	if err != nil {
+		return nil, err
 	}
-	values := map[string]any{snapshotKeyID: resource.ID, snapshotKeyName: resource.Name, snapshotKeyWorkspaceID: resource.TenantID}
-	copyStringAttribute(values, resource.Attributes, snapshotKeyRoute)
-	copyStringAttribute(values, resource.Attributes, snapshotKeyTopic)
-	return BindingSnapshot{Slot: binding.Slot, Type: binding.Type, ResourceID: binding.ResourceID, Snapshot: values, UpdatedAt: time.Now().UTC()}, nil
-}
-
-func copyStringAttribute(dst map[string]any, src atom.Attributes, key string) {
-	if value, ok := src[key].(string); ok && value != "" {
-		dst[key] = value
+	values := map[string]any{
+		snapshotKeyID: channel.ID, snapshotKeyName: channel.Name, snapshotKeyWorkspaceID: workspace,
+		snapshotKeyTopic: messaging.EncodeTopic(workspace, channel.ID, ""),
 	}
+	if channel.Route != "" {
+		values[snapshotKeyRoute] = channel.Route
+	}
+	return values, nil
 }

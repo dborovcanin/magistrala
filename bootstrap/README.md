@@ -87,7 +87,7 @@ denial of service, so HTTPS should be used whenever the device supports it.
 | MG_BOOTSTRAP_HTTP_SERVER_KEY  | Path to server key in pem format                                                 | ""                                |
 | MG_ES_URL                     | Event store URL                                                                  | <amqp://guest:guest@localhost:5682/>           |
 | ATOM_URL                      | ATOM HTTP endpoint used for identity, authorization and resource lookup          | required                          |
-| ATOM_SERVICE_TOKEN            | Service token used for ATOM resource lookup and projection                       | required                          |
+| ATOM_SERVICE_TOKEN            | Service token used to ask ATOM about access                                  | required                          |
 | ATOM_JWKS_URL                 | ATOM JWKS endpoint used to verify bearer tokens                                  | `${ATOM_URL}/.well-known/jwks.json` |
 | ATOM_JWT_ISSUER               | Expected ATOM access-token issuer                                                | `ATOM_URL`                        |
 | ATOM_JWT_AUDIENCE             | Expected ATOM access-token audience                                              | magistrala                        |
@@ -146,7 +146,7 @@ $GOBIN/magistrala-bootstrap
 
 Setting `MG_BOOTSTRAP_HTTP_SERVER_CERT` and `MG_BOOTSTRAP_HTTP_SERVER_KEY` will enable TLS against the service. The service expects a file in PEM format for both the certificate and the key.
 
-Bootstrap PostgreSQL is authoritative for enrollments, profiles, templates, certificates, encrypted external keys and encrypted binding snapshots. ATOM is authoritative for identity and authorization and receives only non-secret bootstrap resource projections.
+Bootstrap keeps enrollments, profiles, templates, certificates, encrypted external keys and encrypted binding snapshots in its own PostgreSQL. Atom keeps identities and access, and nothing about bootstrap: whoever has `manage_enrollments` on the workspace, which is its operators and admins, manages all profiles and enrollments in it. To bind a device or a channel, they must also be allowed to read it.
 
 ## Legacy bcrypt enrollment migration
 

@@ -121,7 +121,7 @@ func main() {
 		exitCode = 1
 		return
 	}
-	am := smqauthn.NewAuthNMiddleware(atomauthn.NewAuthentication())
+	am := smqauthn.NewAuthNMiddleware(atomauthn.New(atomCfg))
 	logger.Info("AuthN and AuthZ configured to use Atom")
 
 	database := pgclient.NewDatabase(db, dbConfig, tracer)
@@ -190,17 +190,13 @@ func newService(ctx context.Context, atomClient *atom.Client, database pgclient.
 	if err != nil {
 		return nil, fmt.Errorf("init Bootstrap service: %w", err)
 	}
-	if err := bootstrap.ReconcileAtom(ctx, svc, atomClient); err != nil {
-		return nil, fmt.Errorf("reconcile Bootstrap Atom projections: %w", err)
-	}
 
 	publisher, err := store.NewPublisher(ctx, cfg.ESURL, "bootstrap-es-pub")
 	if err != nil {
 		return nil, err
 	}
 
-	svc = bootstrap.WithAtom(svc, atomClient)
-	svc = middleware.AtomAuthorizationMiddleware(svc, atomClient)
+	svc = middleware.AuthorizationMiddleware(svc, atomClient)
 	svc = producer.NewEventStoreMiddleware(svc, publisher)
 	svc = middleware.LoggingMiddleware(svc, logger)
 	counter, latency := prometheus.MakeMetrics(svcName, "api")
