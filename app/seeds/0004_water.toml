@@ -29,17 +29,8 @@ Channel = [
   { id = 206, workspace = 1, name = "Laboratory", route = "lab", enabled = false, description = "Off until the new analysers arrive", publishers = [], subscribers = [] },
 ]
 
-Rule = [
-  { id = 302, workspace = 1, name = "Burst pipe", enabled = true, input = 200, tags = "leak,urgent" },
-  { id = 303, workspace = 1, name = "Night flow", enabled = true, input = 200, tags = "leak" },
-  { id = 304, workspace = 1, name = "Gateway silent for an hour", enabled = true, input = 204, tags = "gateway" },
-  { id = 305, workspace = 1, name = "Frost warning", enabled = false, input = 200 },
-]
-
-Report = [
-  { id = 311, workspace = 1, name = "Losses by district", enabled = true, description = "Water in, less water billed" },
-  { id = 312, workspace = 1, name = "Batteries to replace", enabled = true, description = "Meters under 20 %" },
-  { id = 313, workspace = 1, name = "Yearly summary for the council", enabled = false },
+Dashboard = [
+  { id = 324, workspace = 1, owner = 11, name = "Losses by district", description = "Water in, less water billed", layout = '{"widgets":[{"type":"line","channel":"telemetry","measurement":"flow_rate","width":12},{"type":"bar","channel":"telemetry","measurement":"total_volume","width":12}]}' },
 ]
 
 Membership = [
@@ -62,9 +53,9 @@ principal = "Team:64"
 resource = "Group:94"
 
 [[grant]]
-grant = "report_viewer"
+grant = "dashboard_viewer"
 principal = "Team:65"
-resource = "Report:311"
+resource = "Dashboard:324"
 
 # ---- People: most are guests, as customers are ----
 

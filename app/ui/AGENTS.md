@@ -44,10 +44,6 @@ From the person: Magistrala's UI. People work in it all day: operators run a fle
 | Group             | `/group/<id>`                    | everyone        | `group`                    |
 | New group         | `/new-group`                     | admin, operator | `new-group`                |
 | Edit group        | `/edit-group/<id>`               | everyone        | `edit-group`               |
-| Rules             | `/rules`                         | everyone        | `rules`                    |
-| Rule              | `/rule/<id>`                     | everyone        | `rule`                     |
-| Reports           | `/reports`                       | everyone        | `reports`                  |
-| Report            | `/report/<id>`                   | everyone        | `report`                   |
 | Dashboards        | `/dashboards`                    | everyone        | `dashboards`               |
 | Dashboard         | `/dashboard/<id>`                | everyone        | `dashboard`                |
 | New dashboard     | `/new-dashboard`                 | everyone        | `new-dashboard`            |
@@ -125,17 +121,6 @@ A Group (`group`) is shared as:
 - `manager`: may read Group, GroupChannel, GroupDevice; update Group
 - `technician`: may read Group, GroupDevice
 - `viewer`: may read Group, GroupChannel, GroupDevice
-
-A Rule (`rule`) is shared as:
-
-- `alarm_handler`: may read Rule
-- `rule_editor`: may read Rule; update Rule
-- `rule_viewer`: may read Rule
-
-A Report (`report`) is shared as:
-
-- `report_editor`: may read Report; update Report
-- `report_viewer`: may read Report
 
 A Dashboard (`dashboard`) is shared as:
 
@@ -238,8 +223,6 @@ texts, empty lists and forms fit: do not decide it again in the UI.
 - everyone may update Channel where granted("manager")
 - everyone may read Group where granted("viewer"), or granted("technician"), or granted("manager")
 - everyone may update Group where granted("manager")
-- everyone may read Rule where granted("rule_viewer"), or granted("rule_editor"), or granted("alarm_handler")
-- everyone may read Report where granted("report_viewer"), or granted("report_editor")
 - everyone may read Dashboard where owner is the caller, or granted("dashboard_viewer"), or granted("dashboard_editor")
 - operator may read Dashboard where owner is the caller, or shared, or granted("dashboard_viewer"), or granted("dashboard_editor")
 - viewer may read Dashboard where owner is the caller, or shared, or granted("dashboard_viewer"), or granted("dashboard_editor")

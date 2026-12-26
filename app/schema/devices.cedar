@@ -22,10 +22,10 @@ forbid (principal, action in [Action::"update.deviceType", Action::"update.versi
 permit (principal, action in [Action::"read", Action::"manage_credentials"], resource is Device)
 when { resource == principal };
 
-permit (principal, action in [Action::"read", Action::"read_messages", Action::"read_alarms"], resource is Device)
+permit (principal, action in [Action::"read", Action::"read_messages"], resource is Device)
 when { resource has tenant && principal in resource.tenant.viewer };
 
-permit (principal, action in [Action::"read", Action::"update", Action::"delete", Action::"manage_credentials", Action::"manage_access", Action::"handle_alarms", Action::"delete_alarms"], resource is Device)
+permit (principal, action in [Action::"read", Action::"update", Action::"delete", Action::"manage_credentials", Action::"manage_access"], resource is Device)
 when { resource has tenant && principal in resource.tenant.operator };
 
 permit (principal, action in [Action::"read", Action::"update", Action::"delete", Action::"manage_credentials"], resource is Device)

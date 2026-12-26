@@ -145,12 +145,12 @@ Magistrala provides a complete set of building blocks for IoT systems — from d
 
 - Rules engine for message processing and routing*
 - Alarms and triggers for reacting to events*
-- Dashboards and reports*
-- Scheduled actions for time-based workflows
+- Reports, once or on a schedule*
+- Scheduled actions for time-based workflows*
+- Dashboards
 - Event-driven architecture as the foundation
 
-\* Community Edition includes a preview limited to one rule, alarm, dashboard, and
-report. [Compare editions](https://www.absmach.eu/magistrala/pricing/).
+\* Part of Magistrala EE. [Compare editions](https://www.absmach.eu/magistrala/pricing/).
 
 ### 📊 Observability
 

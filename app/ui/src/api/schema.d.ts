@@ -619,77 +619,6 @@ export interface components {
             shared?: boolean;
             tags?: string | null;
         };
-        Report: {
-            /** Format: uuid */
-            id: string;
-            /** @description Seconds since 1970, UTC */
-            createdAt?: number | null;
-            description?: string | null;
-            enabled?: boolean | null;
-            name?: string | null;
-            /** @description Seconds since 1970, UTC */
-            updatedAt?: number | null;
-            /**
-             * Format: uuid
-             * @description The id of a Workspace
-             */
-            workspace?: string | null;
-        } & {
-            [key: string]: unknown;
-        };
-        ReportCreate: {
-            description?: string | null;
-            enabled?: boolean;
-            name: string;
-        };
-        ReportUpdate: {
-            description?: string | null;
-            enabled?: boolean;
-            name?: string;
-        };
-        Rule: {
-            /** Format: uuid */
-            id: string;
-            /** @description Seconds since 1970, UTC */
-            createdAt?: number | null;
-            enabled?: boolean | null;
-            /**
-             * Format: uuid
-             * @description The id of a Channel
-             */
-            input?: string | null;
-            name?: string | null;
-            tags?: string | null;
-            /** @description Seconds since 1970, UTC */
-            updatedAt?: number | null;
-            /**
-             * Format: uuid
-             * @description The id of a Workspace
-             */
-            workspace?: string | null;
-        } & {
-            [key: string]: unknown;
-        };
-        RuleCreate: {
-            enabled?: boolean;
-            /**
-             * Format: uuid
-             * @description The id of a Channel
-             */
-            input?: string | null;
-            name: string;
-            tags?: string | null;
-        };
-        RuleUpdate: {
-            enabled?: boolean;
-            /**
-             * Format: uuid
-             * @description The id of a Channel
-             */
-            input?: string | null;
-            name?: string;
-            tags?: string | null;
-        };
         Group: {
             /** Format: uuid */
             id: string;
@@ -1201,13 +1130,13 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    model: "Human" | "Device" | "DeviceType" | "DeviceTypeVersion" | "GatewayLink" | "GroupDevice" | "Channel" | "GroupChannel" | "Publisher" | "Subscriber" | "Dashboard" | "Report" | "Rule" | "Group" | "Team" | "TeamMember" | "Workspace";
+                    model: "Human" | "Device" | "DeviceType" | "DeviceTypeVersion" | "GatewayLink" | "GroupDevice" | "Channel" | "GroupChannel" | "Publisher" | "Subscriber" | "Dashboard" | "Group" | "Team" | "TeamMember" | "Workspace";
                     /**
                      * Format: uuid
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
-                    /** @description Words to find, ten at most: each must be in some searched field the person may read. Searched: Human (name); Device (external_id, tags, name); DeviceType (description, name); Channel (description, name, tags); Dashboard (description, name, tags); Report (description, name); Rule (name, tags); Group (description, name, tags); Team (description, name) */
+                    /** @description Words to find, ten at most: each must be in some searched field the person may read. Searched: Human (name); Device (external_id, tags, name); DeviceType (description, name); Channel (description, name, tags); Dashboard (description, name, tags); Group (description, name, tags); Team (description, name) */
                     search?: string;
                     /** @description Also count every record the person may read */
                     total?: boolean;
@@ -1245,7 +1174,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @description Records of the model asked for */
-                        items: (components["schemas"]["Human"] | components["schemas"]["Device"] | components["schemas"]["DeviceType"] | components["schemas"]["DeviceTypeVersion"] | components["schemas"]["GatewayLink"] | components["schemas"]["GroupDevice"] | components["schemas"]["Channel"] | components["schemas"]["GroupChannel"] | components["schemas"]["Publisher"] | components["schemas"]["Subscriber"] | components["schemas"]["Dashboard"] | components["schemas"]["Report"] | components["schemas"]["Rule"] | components["schemas"]["Group"] | components["schemas"]["Team"] | components["schemas"]["TeamMember"] | components["schemas"]["Workspace"])[];
+                        items: (components["schemas"]["Human"] | components["schemas"]["Device"] | components["schemas"]["DeviceType"] | components["schemas"]["DeviceTypeVersion"] | components["schemas"]["GatewayLink"] | components["schemas"]["GroupDevice"] | components["schemas"]["Channel"] | components["schemas"]["GroupChannel"] | components["schemas"]["Publisher"] | components["schemas"]["Subscriber"] | components["schemas"]["Dashboard"] | components["schemas"]["Group"] | components["schemas"]["Team"] | components["schemas"]["TeamMember"] | components["schemas"]["Workspace"])[];
                         total?: number;
                     };
                 };
@@ -1299,7 +1228,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    model: "Human" | "Device" | "DeviceType" | "DeviceTypeVersion" | "GatewayLink" | "GroupDevice" | "Channel" | "GroupChannel" | "Publisher" | "Subscriber" | "Dashboard" | "Report" | "Rule" | "Group" | "Team" | "TeamMember" | "Workspace";
+                    model: "Human" | "Device" | "DeviceType" | "DeviceTypeVersion" | "GatewayLink" | "GroupDevice" | "Channel" | "GroupChannel" | "Publisher" | "Subscriber" | "Dashboard" | "Group" | "Team" | "TeamMember" | "Workspace";
                     /**
                      * Format: uuid
                      * @description The tenant the person works in
@@ -1319,7 +1248,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Human"] | components["schemas"]["Device"] | components["schemas"]["DeviceType"] | components["schemas"]["DeviceTypeVersion"] | components["schemas"]["GatewayLink"] | components["schemas"]["GroupDevice"] | components["schemas"]["Channel"] | components["schemas"]["GroupChannel"] | components["schemas"]["Publisher"] | components["schemas"]["Subscriber"] | components["schemas"]["Dashboard"] | components["schemas"]["Report"] | components["schemas"]["Rule"] | components["schemas"]["Group"] | components["schemas"]["Team"] | components["schemas"]["TeamMember"] | components["schemas"]["Workspace"];
+                    "application/json": components["schemas"]["Human"] | components["schemas"]["Device"] | components["schemas"]["DeviceType"] | components["schemas"]["DeviceTypeVersion"] | components["schemas"]["GatewayLink"] | components["schemas"]["GroupDevice"] | components["schemas"]["Channel"] | components["schemas"]["GroupChannel"] | components["schemas"]["Publisher"] | components["schemas"]["Subscriber"] | components["schemas"]["Dashboard"] | components["schemas"]["Group"] | components["schemas"]["Team"] | components["schemas"]["TeamMember"] | components["schemas"]["Workspace"];
                 };
             };
             /** @description The request is wrong, and why */
@@ -1371,7 +1300,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    model: "Human" | "Device" | "DeviceType" | "DeviceTypeVersion" | "GatewayLink" | "GroupDevice" | "Channel" | "GroupChannel" | "Publisher" | "Subscriber" | "Dashboard" | "Report" | "Rule" | "Group" | "Team" | "TeamMember" | "Workspace";
+                    model: "Human" | "Device" | "DeviceType" | "DeviceTypeVersion" | "GatewayLink" | "GroupDevice" | "Channel" | "GroupChannel" | "Publisher" | "Subscriber" | "Dashboard" | "Group" | "Team" | "TeamMember" | "Workspace";
                     /**
                      * Format: uuid
                      * @description The tenant the person works in
@@ -1492,24 +1421,6 @@ export interface operations {
                      */
                     tenant_id?: string;
                     values: components["schemas"]["DashboardCreate"];
-                } | {
-                    /** @constant */
-                    model: "Report";
-                    /**
-                     * Format: uuid
-                     * @description The tenant the person works in
-                     */
-                    tenant_id?: string;
-                    values: components["schemas"]["ReportCreate"];
-                } | {
-                    /** @constant */
-                    model: "Rule";
-                    /**
-                     * Format: uuid
-                     * @description The tenant the person works in
-                     */
-                    tenant_id?: string;
-                    values: components["schemas"]["RuleCreate"];
                 } | {
                     /** @constant */
                     model: "Group";
@@ -1695,28 +1606,6 @@ export interface operations {
                     expected_revision: number;
                 } | {
                     /** @constant */
-                    model: "Report";
-                    /**
-                     * Format: uuid
-                     * @description The tenant the person works in
-                     */
-                    tenant_id?: string;
-                    /** Format: uuid */
-                    id: string;
-                    values: components["schemas"]["ReportUpdate"];
-                } | {
-                    /** @constant */
-                    model: "Rule";
-                    /**
-                     * Format: uuid
-                     * @description The tenant the person works in
-                     */
-                    tenant_id?: string;
-                    /** Format: uuid */
-                    id: string;
-                    values: components["schemas"]["RuleUpdate"];
-                } | {
-                    /** @constant */
                     model: "Group";
                     /**
                      * Format: uuid
@@ -1827,7 +1716,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    model: "Human" | "Device" | "DeviceType" | "DeviceTypeVersion" | "GatewayLink" | "GroupDevice" | "Channel" | "GroupChannel" | "Publisher" | "Subscriber" | "Dashboard" | "Report" | "Rule" | "Group" | "Team" | "TeamMember" | "Workspace";
+                    model: "Human" | "Device" | "DeviceType" | "DeviceTypeVersion" | "GatewayLink" | "GroupDevice" | "Channel" | "GroupChannel" | "Publisher" | "Subscriber" | "Dashboard" | "Group" | "Team" | "TeamMember" | "Workspace";
                     /**
                      * Format: uuid
                      * @description The tenant the person works in
@@ -1920,7 +1809,7 @@ export interface operations {
                          */
                         op: "create" | "update" | "delete" | "members";
                         /** @enum {string} */
-                        model: "Human" | "Device" | "DeviceType" | "DeviceTypeVersion" | "GatewayLink" | "GroupDevice" | "Channel" | "GroupChannel" | "Publisher" | "Subscriber" | "Dashboard" | "Report" | "Rule" | "Group" | "Team" | "TeamMember" | "Workspace";
+                        model: "Human" | "Device" | "DeviceType" | "DeviceTypeVersion" | "GatewayLink" | "GroupDevice" | "Channel" | "GroupChannel" | "Publisher" | "Subscriber" | "Dashboard" | "Group" | "Team" | "TeamMember" | "Workspace";
                         id?: string | {
                             created: number;
                         };
@@ -2208,7 +2097,7 @@ export interface operations {
     shares: {
         parameters: {
             query: {
-                resource_type: "GroupDevice" | "Channel" | "GroupChannel" | "Publisher" | "Subscriber" | "Dashboard" | "Report" | "Rule" | "Group";
+                resource_type: "GroupDevice" | "Channel" | "GroupChannel" | "Publisher" | "Subscriber" | "Dashboard" | "Group";
                 resource_id: string;
                 tenant_id?: string;
             };
@@ -2420,56 +2309,6 @@ export interface operations {
                     resource: {
                         /** @constant */
                         type: "Dashboard";
-                        /** Format: uuid */
-                        id: string;
-                    };
-                    principal?: {
-                        /** @enum {string} */
-                        type: "human" | "service" | "application";
-                        /** Format: uuid */
-                        id: string;
-                    };
-                    group?: {
-                        /** @enum {string} */
-                        type: "Group" | "Team";
-                        /** Format: uuid */
-                        id: string;
-                    };
-                    /** @description Seconds since 1970, UTC */
-                    expires_at?: number;
-                } | {
-                    /** Format: uuid */
-                    tenant_id?: string;
-                    /** @enum {string} */
-                    template: "report_editor" | "report_viewer";
-                    resource: {
-                        /** @constant */
-                        type: "Report";
-                        /** Format: uuid */
-                        id: string;
-                    };
-                    principal?: {
-                        /** @enum {string} */
-                        type: "human" | "service" | "application";
-                        /** Format: uuid */
-                        id: string;
-                    };
-                    group?: {
-                        /** @enum {string} */
-                        type: "Group" | "Team";
-                        /** Format: uuid */
-                        id: string;
-                    };
-                    /** @description Seconds since 1970, UTC */
-                    expires_at?: number;
-                } | {
-                    /** Format: uuid */
-                    tenant_id?: string;
-                    /** @enum {string} */
-                    template: "alarm_handler" | "rule_editor" | "rule_viewer";
-                    resource: {
-                        /** @constant */
-                        type: "Rule";
                         /** Format: uuid */
                         id: string;
                     };

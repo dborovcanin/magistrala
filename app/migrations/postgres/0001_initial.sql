@@ -41,7 +41,7 @@ CREATE TABLE "grant_roles" (
 CREATE TABLE "grant_role_templates" (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   "role_id" UUID NOT NULL,
-  "grant" TEXT NOT NULL CHECK ("grant" IN ('alarm_handler', 'dashboard_editor', 'dashboard_viewer', 'manager', 'publisher', 'report_editor', 'report_viewer', 'rule_editor', 'rule_viewer', 'subscriber', 'technician', 'viewer')),
+  "grant" TEXT NOT NULL CHECK ("grant" IN ('dashboard_editor', 'dashboard_viewer', 'manager', 'publisher', 'subscriber', 'technician', 'viewer')),
   FOREIGN KEY ("role_id") REFERENCES "grant_roles" (id) ON DELETE CASCADE,
   UNIQUE ("role_id", id)
 );
@@ -49,11 +49,11 @@ CREATE TABLE "grant_role_templates" (
 CREATE TABLE "grants" (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   "tenant_id" UUID NOT NULL,
-  "grant" TEXT CHECK ("grant" IN ('alarm_handler', 'dashboard_editor', 'dashboard_viewer', 'manager', 'publisher', 'report_editor', 'report_viewer', 'rule_editor', 'rule_viewer', 'subscriber', 'technician', 'viewer')),
+  "grant" TEXT CHECK ("grant" IN ('dashboard_editor', 'dashboard_viewer', 'manager', 'publisher', 'subscriber', 'technician', 'viewer')),
   "role_id" UUID,
   "principal_kind" TEXT CHECK ("principal_kind" IN ('agent', 'application', 'device', 'human', 'service', 'workload')),
   "principal_id" UUID,
-  "resource_type" TEXT NOT NULL CHECK ("resource_type" IN ('Channel', 'Dashboard', 'Device', 'Group', 'GroupChannel', 'GroupDevice', 'Publisher', 'Report', 'Rule', 'Subscriber', 'Workspace')),
+  "resource_type" TEXT NOT NULL CHECK ("resource_type" IN ('Channel', 'Dashboard', 'Device', 'Group', 'GroupChannel', 'GroupDevice', 'Publisher', 'Subscriber', 'Workspace')),
   "resource_id" UUID NOT NULL,
   "expires_at" BIGINT,
   "group_type" TEXT CHECK ("group_type" IN ('Group', 'Team')),
@@ -262,39 +262,6 @@ CREATE INDEX "dashboard_workspace_id_shared_ix" ON "dashboard" ("workspace_id", 
 CREATE INDEX "dashboard_description_search" ON "dashboard" USING gin ("description" public.gin_trgm_ops);
 CREATE INDEX "dashboard_name_search" ON "dashboard" USING gin ("name" public.gin_trgm_ops);
 CREATE INDEX "dashboard_tags_search" ON "dashboard" USING gin ("tags" public.gin_trgm_ops);
-
-CREATE TABLE "report" (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_at" BIGINT DEFAULT extract(epoch FROM now())::bigint,
-  "description" TEXT CHECK (length("description") BETWEEN 0 AND 1024),
-  "enabled" BOOLEAN NOT NULL DEFAULT TRUE,
-  "name" TEXT NOT NULL CHECK (length("name") BETWEEN 1 AND 254),
-  "updated_at" BIGINT DEFAULT extract(epoch FROM now())::bigint,
-  "workspace_id" UUID NOT NULL,
-  FOREIGN KEY ("workspace_id") REFERENCES "tenants" (id) ON DELETE CASCADE,
-  UNIQUE ("workspace_id", id)
-);
-CREATE INDEX "report_workspace_id_name_ix" ON "report" ("workspace_id", "name");
-CREATE INDEX "report_description_search" ON "report" USING gin ("description" public.gin_trgm_ops);
-CREATE INDEX "report_name_search" ON "report" USING gin ("name" public.gin_trgm_ops);
-
-CREATE TABLE "rule" (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  "created_at" BIGINT DEFAULT extract(epoch FROM now())::bigint,
-  "enabled" BOOLEAN NOT NULL DEFAULT TRUE,
-  "input_id" UUID,
-  "name" TEXT NOT NULL CHECK (length("name") BETWEEN 1 AND 254),
-  "tags" TEXT CHECK (length("tags") BETWEEN 0 AND 1024),
-  "updated_at" BIGINT DEFAULT extract(epoch FROM now())::bigint,
-  "workspace_id" UUID NOT NULL,
-  FOREIGN KEY ("workspace_id", "input_id") REFERENCES "channel" ("workspace_id", id),
-  FOREIGN KEY ("workspace_id") REFERENCES "tenants" (id) ON DELETE CASCADE,
-  UNIQUE ("workspace_id", id)
-);
-CREATE INDEX "rule_workspace_id_name_ix" ON "rule" ("workspace_id", "name");
-CREATE INDEX "rule_input_id_ix" ON "rule" ("input_id");
-CREATE INDEX "rule_name_search" ON "rule" USING gin ("name" public.gin_trgm_ops);
-CREATE INDEX "rule_tags_search" ON "rule" USING gin ("tags" public.gin_trgm_ops);
 
 CREATE TABLE "group" (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

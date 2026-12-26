@@ -143,31 +143,6 @@ Channel = [
   { id = 809, workspace = 3, name = "Trial 2024", enabled = false, description = "Has no route, and is off", publishers = [], subscribers = [] },
 ]
 
-Rule = [
-  { id = 820, workspace = 3, name = "Air is bad", enabled = true, input = 801, tags = "health,urgent" },
-  { id = 821, workspace = 3, name = "Bin is full", enabled = true, input = 802, tags = "waste" },
-  { id = 822, workspace = 3, name = "Bin burns", enabled = true, input = 802, tags = "waste,urgent" },
-  { id = 823, workspace = 3, name = "Lamp is out", enabled = true, input = 807, tags = "lighting" },
-  { id = 824, workspace = 3, name = "Lamp burns by day", enabled = true, input = 807, tags = "lighting" },
-  { id = 825, workspace = 3, name = "Traffic jam", enabled = true, input = 803, tags = "traffic" },
-  { id = 826, workspace = 3, name = "Wrong-way driver", enabled = false, input = 803, tags = "traffic,urgent" },
-  { id = 827, workspace = 3, name = "Building uses power at night", enabled = true, input = 804, tags = "energy" },
-  { id = 828, workspace = 3, name = "Voltage out of range", enabled = true, input = 804, tags = "energy,urgent" },
-  { id = 829, workspace = 3, name = "Gateway silent", enabled = true, input = 805, tags = "gateway,urgent" },
-  { id = 830, workspace = 3, name = "Car park almost full", enabled = true, input = 800, tags = "parking" },
-  { id = 831, workspace = 3, name = "Car parked for a week", enabled = false, input = 800, tags = "parking" },
-]
-
-Report = [
-  { id = 840, workspace = 3, name = "Air quality, monthly", description = "For the open data portal", enabled = true },
-  { id = 841, workspace = 3, name = "Energy of public buildings", enabled = true },
-  { id = 842, workspace = 3, name = "Parking use by district", enabled = true },
-  { id = 843, workspace = 3, name = "Bins emptied", description = "What Clean City is paid for", enabled = true },
-  { id = 844, workspace = 3, name = "Lamps replaced", description = "What BrightCo is paid for", enabled = true },
-  { id = 845, workspace = 3, name = "Traffic at peak hours", enabled = true },
-  { id = 846, workspace = 3, name = "Council summary", enabled = false },
-]
-
 Dashboard = [
   { id = 860, workspace = 3, owner = 1001, name = "City overview", description = "The screen in the control room", tags = "daily", shared = true, layout = '{"widgets":[{"type":"gauge","title":"Particles at the cathedral","channel":"air","measurement":"pm25","device":"AQ-CATHEDRAL","min":0,"max":50},{"type":"value","title":"Temperature at the port","channel":"air","measurement":"temperature","device":"AQ-PORT"},{"type":"gauge","title":"Cars on the bridge","channel":"traffic","measurement":"vehicles_per_hour","device":"TC-BRIDGE","min":0,"max":2000},{"type":"value","title":"Town Hall, ground floor","channel":"buildings","measurement":"power","device":"EM-TH-0"},{"type":"line","title":"Fine particles","channel":"air","measurement":"pm25","width":6},{"type":"line","title":"Traffic","channel":"traffic","measurement":"vehicles_per_hour","width":6},{"type":"bar","title":"Fullest bins","channel":"waste","measurement":"fill_level","width":6},{"type":"bar","title":"Power of buildings","channel":"buildings","measurement":"power","width":6},{"type":"table","title":"What gateways say","channel":"gateways","width":12}]}' },
   { id = 861, workspace = 3, owner = 1001, name = "Street lights", tags = "lighting", shared = true, layout = '{"widgets":[{"type":"bar","title":"Brightness","channel":"lights","measurement":"brightness","width":6},{"type":"bar","title":"Power","channel":"lights","measurement":"power","width":6},{"type":"line","title":"Power over time","channel":"lights","measurement":"power","width":12}]}' },
@@ -250,31 +225,6 @@ resource = "Dashboard:863"
 grant = "dashboard_viewer"
 principal = "human:1006"
 resource = "Dashboard:860"
-
-[[grant]]
-grant = "rule_viewer"
-principal = "Team:611"
-resource = "Rule:821"
-
-[[grant]]
-grant = "rule_editor"
-principal = "human:1003"
-resource = "Rule:830"
-
-[[grant]]
-grant = "alarm_handler"
-principal = "Team:610"
-resource = "Rule:823"
-
-[[grant]]
-grant = "report_viewer"
-principal = "Team:614"
-resource = "Report:840"
-
-[[grant]]
-grant = "report_editor"
-principal = "human:1003"
-resource = "Report:842"
 
 [[grant]]
 grant = "publisher"
@@ -470,22 +420,6 @@ description = { of = "{sentence}", share = 0.6 }
 tags = ["site", "site,trial", "site,contractor"]
 enabled = [true, true, true, true, false]
 createdAt = { from = 2025-03-01, to = 2026-12-01 }
-
-[[generate]]
-model = "Rule"
-count = 40
-[generate.fields]
-workspace = 3
-name = "{Adjective} {noun} {n}"
-input = [800, 801, 802, 803, 804, 805, 807]
-tags = ["lighting", "waste", "traffic", "energy", "parking"]
-enabled = [true, true, false]
-createdAt = { from = 2025-03-01, to = 2026-12-01 }
-
-[[generate]]
-model = "Report"
-count = 15
-fields = { workspace = 3, name = "{Adjective} {noun} {n}", description = "{sentence}", createdAt = { from = 2025-03-01, to = 2026-12-01 } }
 
 [[generate]]
 model = "Dashboard"

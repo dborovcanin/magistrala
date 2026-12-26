@@ -90,19 +90,11 @@ Channel = [
   { id = 203, workspace = 2, name = "Telemetry", route = "telemetry", enabled = true, publishers = [120], subscribers = [] },
 ]
 
-Rule = [
-  { id = 300, workspace = 1, name = "Leak detection", enabled = true, input = 200, tags = "leak" },
-  { id = 301, workspace = 1, name = "Low battery", input = 200, enabled = false },
-]
-
-Report = [
-  { id = 310, workspace = 1, name = "Monthly consumption", enabled = true, description = "Consumption for each customer" },
-]
-
 Dashboard = [
   { id = 320, workspace = 1, owner = 11, name = "Fleet overview", shared = true, layout = '{"widgets":[{"type":"line","channel":"telemetry","measurement":"flow_rate"}]}' },
   { id = 321, workspace = 1, owner = 15, name = "Our consumption", layout = '{"widgets":[{"type":"bar","channel":"telemetry","measurement":"total_volume"}]}' },
   { id = 322, workspace = 1, owner = 12, name = "Drafts", layout = '{"widgets":[]}' },
+  { id = 323, workspace = 1, owner = 11, name = "Hotel Aurora", description = "For the hotel's management", layout = '{"widgets":[{"type":"line","channel":"telemetry","measurement":"flow_rate"},{"type":"bar","channel":"telemetry","measurement":"total_volume"}]}' },
 ]
 
 Membership = [
@@ -148,14 +140,9 @@ principal = "human:14"
 resource = "Group:70"
 
 [[grant]]
-grant = "report_viewer"
+grant = "dashboard_viewer"
 principal = "human:15"
-resource = "Report:310"
-
-[[grant]]
-grant = "alarm_handler"
-principal = "human:13"
-resource = "Rule:300"
+resource = "Dashboard:323"
 
 # Billing follows the readings as they arrive.
 [[grant]]

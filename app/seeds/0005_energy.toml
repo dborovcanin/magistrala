@@ -26,15 +26,6 @@ Channel = [
   { id = 207, workspace = 2, name = "Smart meters", route = "smart-meters", enabled = true, description = "Read through the power line", groups = [95], publishers = [121, 122], subscribers = [] },
 ]
 
-Rule = [
-  { id = 306, workspace = 2, name = "Overload", enabled = true, input = 207, tags = "urgent" },
-  { id = 307, workspace = 2, name = "Meter opened", enabled = true, input = 207 },
-]
-
-Report = [
-  { id = 314, workspace = 2, name = "Consumption by hour", enabled = true },
-]
-
 Membership = [
   { id = 30, workspace = 2, principal = "human:21", roles = ["operator"] },
   { id = 31, workspace = 2, principal = "human:22", roles = ["viewer"] },

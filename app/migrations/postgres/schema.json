@@ -117,7 +117,7 @@
         ],
         [
           "grant",
-          "\"grant\" TEXT NOT NULL CHECK (\"grant\" IN ('alarm_handler', 'dashboard_editor', 'dashboard_viewer', 'manager', 'publisher', 'report_editor', 'report_viewer', 'rule_editor', 'rule_viewer', 'subscriber', 'technician', 'viewer'))"
+          "\"grant\" TEXT NOT NULL CHECK (\"grant\" IN ('dashboard_editor', 'dashboard_viewer', 'manager', 'publisher', 'subscriber', 'technician', 'viewer'))"
         ]
       ],
       "constraints": [
@@ -139,7 +139,7 @@
         ],
         [
           "grant",
-          "\"grant\" TEXT CHECK (\"grant\" IN ('alarm_handler', 'dashboard_editor', 'dashboard_viewer', 'manager', 'publisher', 'report_editor', 'report_viewer', 'rule_editor', 'rule_viewer', 'subscriber', 'technician', 'viewer'))"
+          "\"grant\" TEXT CHECK (\"grant\" IN ('dashboard_editor', 'dashboard_viewer', 'manager', 'publisher', 'subscriber', 'technician', 'viewer'))"
         ],
         [
           "role_id",
@@ -155,7 +155,7 @@
         ],
         [
           "resource_type",
-          "\"resource_type\" TEXT NOT NULL CHECK (\"resource_type\" IN ('Channel', 'Dashboard', 'Device', 'Group', 'GroupChannel', 'GroupDevice', 'Publisher', 'Report', 'Rule', 'Subscriber', 'Workspace'))"
+          "\"resource_type\" TEXT NOT NULL CHECK (\"resource_type\" IN ('Channel', 'Dashboard', 'Device', 'Group', 'GroupChannel', 'GroupDevice', 'Publisher', 'Subscriber', 'Workspace'))"
         ],
         [
           "resource_id",
@@ -848,117 +848,6 @@
       ]
     },
     {
-      "name": "report",
-      "columns": [
-        [
-          "id",
-          "id UUID PRIMARY KEY DEFAULT gen_random_uuid()"
-        ],
-        [
-          "created_at",
-          "\"created_at\" BIGINT DEFAULT extract(epoch FROM now())::bigint"
-        ],
-        [
-          "description",
-          "\"description\" TEXT CHECK (length(\"description\") BETWEEN 0 AND 1024)"
-        ],
-        [
-          "enabled",
-          "\"enabled\" BOOLEAN NOT NULL DEFAULT TRUE"
-        ],
-        [
-          "name",
-          "\"name\" TEXT NOT NULL CHECK (length(\"name\") BETWEEN 1 AND 254)"
-        ],
-        [
-          "updated_at",
-          "\"updated_at\" BIGINT DEFAULT extract(epoch FROM now())::bigint"
-        ],
-        [
-          "workspace_id",
-          "\"workspace_id\" UUID NOT NULL"
-        ]
-      ],
-      "constraints": [
-        "FOREIGN KEY (\"workspace_id\") REFERENCES \"tenants\" (id) ON DELETE CASCADE",
-        "UNIQUE (\"workspace_id\", id)"
-      ],
-      "indexes": [
-        [
-          "report_workspace_id_name_ix",
-          "CREATE INDEX \"report_workspace_id_name_ix\" ON \"report\" (\"workspace_id\", \"name\");"
-        ],
-        [
-          "report_description_search",
-          "CREATE INDEX \"report_description_search\" ON \"report\" USING gin (\"description\" public.gin_trgm_ops);"
-        ],
-        [
-          "report_name_search",
-          "CREATE INDEX \"report_name_search\" ON \"report\" USING gin (\"name\" public.gin_trgm_ops);"
-        ]
-      ]
-    },
-    {
-      "name": "rule",
-      "columns": [
-        [
-          "id",
-          "id UUID PRIMARY KEY DEFAULT gen_random_uuid()"
-        ],
-        [
-          "created_at",
-          "\"created_at\" BIGINT DEFAULT extract(epoch FROM now())::bigint"
-        ],
-        [
-          "enabled",
-          "\"enabled\" BOOLEAN NOT NULL DEFAULT TRUE"
-        ],
-        [
-          "input_id",
-          "\"input_id\" UUID"
-        ],
-        [
-          "name",
-          "\"name\" TEXT NOT NULL CHECK (length(\"name\") BETWEEN 1 AND 254)"
-        ],
-        [
-          "tags",
-          "\"tags\" TEXT CHECK (length(\"tags\") BETWEEN 0 AND 1024)"
-        ],
-        [
-          "updated_at",
-          "\"updated_at\" BIGINT DEFAULT extract(epoch FROM now())::bigint"
-        ],
-        [
-          "workspace_id",
-          "\"workspace_id\" UUID NOT NULL"
-        ]
-      ],
-      "constraints": [
-        "FOREIGN KEY (\"workspace_id\", \"input_id\") REFERENCES \"channel\" (\"workspace_id\", id)",
-        "FOREIGN KEY (\"workspace_id\") REFERENCES \"tenants\" (id) ON DELETE CASCADE",
-        "UNIQUE (\"workspace_id\", id)"
-      ],
-      "indexes": [
-        [
-          "rule_workspace_id_name_ix",
-          "CREATE INDEX \"rule_workspace_id_name_ix\" ON \"rule\" (\"workspace_id\", \"name\");"
-        ],
-        [
-          "rule_input_id_ix",
-          "CREATE INDEX \"rule_input_id_ix\" ON \"rule\" (\"input_id\");"
-        ],
-        [
-          "rule_name_search",
-          "CREATE INDEX \"rule_name_search\" ON \"rule\" USING gin (\"name\" public.gin_trgm_ops);"
-        ],
-        [
-          "rule_tags_search",
-          "CREATE INDEX \"rule_tags_search\" ON \"rule\" USING gin (\"tags\" public.gin_trgm_ops);"
-        ]
-      ]
-    },
-    {
       "name": "group",
       "columns": [
         [
@@ -1402,7 +1291,7 @@
     }
   ],
   "files": {
-    "0001_initial.sql": "b2a54be96c29b467"
+    "0001_initial.sql": "186933e9eff10027"
   },
   "principal_view": "CREATE VIEW \"principal_info\" AS\nSELECT t.id, t.\"kind\", t.\"name\", t.\"status\", t.\"managed_by\", t.\"alias\", t.\"external_id\", t.\"tenant_id\" AS tenant_id, t.\"created_at\", t.\"deleted_at\" FROM \"human\" t\nUNION ALL\nSELECT t.id, t.\"kind\", t.\"name\", t.\"status\", t.\"managed_by\", t.\"alias\", t.\"external_id\", t.\"tenant_id\" AS tenant_id, t.\"created_at\", t.\"deleted_at\" FROM \"device\" t\nUNION ALL\nSELECT t.id, t.\"kind\", t.\"name\", t.\"status\", t.\"managed_by\", t.\"alias\", t.\"external_id\", t.\"tenant_id\" AS tenant_id, t.\"created_at\", t.\"deleted_at\" FROM \"service_account\" t\nUNION ALL\nSELECT t.id, t.\"kind\", t.\"name\", t.\"status\", t.\"managed_by\", t.\"alias\", t.\"external_id\", t.\"tenant_id\" AS tenant_id, t.\"created_at\", t.\"deleted_at\" FROM \"workload\" t\nUNION ALL\nSELECT t.id, t.\"kind\", t.\"name\", t.\"status\", t.\"managed_by\", t.\"alias\", t.\"external_id\", t.\"tenant_id\" AS tenant_id, t.\"created_at\", t.\"deleted_at\" FROM \"application\" t\nUNION ALL\nSELECT t.id, t.\"kind\", t.\"name\", t.\"status\", t.\"managed_by\", t.\"alias\", t.\"external_id\", t.\"tenant_id\" AS tenant_id, t.\"created_at\", t.\"deleted_at\" FROM \"agent\" t;\n",
   "draft": {

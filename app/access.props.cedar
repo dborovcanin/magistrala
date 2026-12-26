@@ -26,10 +26,6 @@ permit (principal, action == Action::"read_messages", resource is Device);
 @as("member")
 permit (principal, action == Action::"read_messages", resource is Workspace);
 
-@never("a guest never reads all alarms of the workspace, whatever is shared with them")
-@as("member")
-permit (principal, action == Action::"read_alarms", resource is Workspace);
-
 @never("a guest never sees which devices a gateway reaches")
 @as("member")
 permit (principal, action == Action::"read", resource is GatewayLink)
@@ -99,7 +95,7 @@ when { context.platform_roles.contains("magistrala-service") || context.platform
 @never("the broker's service reads a device's record, and does nothing else with the device")
 @as("member")
 @without_grants
-permit (principal is ServiceAccount, action in [Action::"update", Action::"update.groups", Action::"delete", Action::"manage_credentials", Action::"manage_access", Action::"read_messages", Action::"read_alarms", Action::"handle_alarms", Action::"delete_alarms"], resource is Device)
+permit (principal is ServiceAccount, action in [Action::"update", Action::"update.groups", Action::"delete", Action::"manage_credentials", Action::"manage_access", Action::"read_messages"], resource is Device)
 when { context.platform_roles.contains("magistrala-broker") && !context.platform_roles.contains("atom-admin") };
 
 // ---- Gateways ----

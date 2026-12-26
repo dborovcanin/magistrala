@@ -55,9 +55,10 @@ There is no migration of data from Atom v1. Atom v2 uses a volume of its own
 (`magistrala-atom2-db-volume`), and the old one is left as it is. Messages stay
 in the Timescale volume under the ids of the old workspaces and channels.
 
-The Rules Engine, alarms and reports are not yet moved to Atom v2, and start
-only with `COMPOSE_PROFILES=ee`. Until they are, the writers store every
-message of every channel: see [Writers](../consumers/writers/README.md).
+The Rules Engine, alarms and reports are services of Magistrala EE. They still
+speak to Atom v1, so they start only with `COMPOSE_PROFILES=ee`, and do not work
+with this stack yet. Without the Rules Engine, the writers store every message
+of every channel: see [Writers](../consumers/writers/README.md).
 
 To start additional addon services:
 

@@ -639,12 +639,6 @@
                             "$ref": "#/components/schemas/Dashboard"
                           },
                           {
-                            "$ref": "#/components/schemas/Report"
-                          },
-                          {
-                            "$ref": "#/components/schemas/Rule"
-                          },
-                          {
                             "$ref": "#/components/schemas/Group"
                           },
                           {
@@ -748,8 +742,6 @@
                       "Publisher",
                       "Subscriber",
                       "Dashboard",
-                      "Report",
-                      "Rule",
                       "Group",
                       "Team",
                       "TeamMember",
@@ -763,7 +755,7 @@
                   },
                   "search": {
                     "type": "string",
-                    "description": "Words to find, ten at most: each must be in some searched field the person may read. Searched: Human (name); Device (external_id, tags, name); DeviceType (description, name); Channel (description, name, tags); Dashboard (description, name, tags); Report (description, name); Rule (name, tags); Group (description, name, tags); Team (description, name)"
+                    "description": "Words to find, ten at most: each must be in some searched field the person may read. Searched: Human (name); Device (external_id, tags, name); DeviceType (description, name); Channel (description, name, tags); Dashboard (description, name, tags); Group (description, name, tags); Team (description, name)"
                   },
                   "total": {
                     "type": "boolean",
@@ -905,12 +897,6 @@
                       "$ref": "#/components/schemas/Dashboard"
                     },
                     {
-                      "$ref": "#/components/schemas/Report"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Rule"
-                    },
-                    {
                       "$ref": "#/components/schemas/Group"
                     },
                     {
@@ -1004,8 +990,6 @@
                       "Publisher",
                       "Subscriber",
                       "Dashboard",
-                      "Report",
-                      "Rule",
                       "Group",
                       "Team",
                       "TeamMember",
@@ -1139,8 +1123,6 @@
                       "Publisher",
                       "Subscriber",
                       "Dashboard",
-                      "Report",
-                      "Rule",
                       "Group",
                       "Team",
                       "TeamMember",
@@ -1385,48 +1367,6 @@
                       },
                       "values": {
                         "$ref": "#/components/schemas/DashboardCreate"
-                      }
-                    },
-                    "required": [
-                      "model",
-                      "values"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                      "model": {
-                        "const": "Report"
-                      },
-                      "tenant_id": {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "The tenant the person works in"
-                      },
-                      "values": {
-                        "$ref": "#/components/schemas/ReportCreate"
-                      }
-                    },
-                    "required": [
-                      "model",
-                      "values"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                      "model": {
-                        "const": "Rule"
-                      },
-                      "tenant_id": {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "The tenant the person works in"
-                      },
-                      "values": {
-                        "$ref": "#/components/schemas/RuleCreate"
                       }
                     },
                     "required": [
@@ -1804,58 +1744,6 @@
                     "additionalProperties": false,
                     "properties": {
                       "model": {
-                        "const": "Report"
-                      },
-                      "tenant_id": {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "The tenant the person works in"
-                      },
-                      "id": {
-                        "type": "string",
-                        "format": "uuid"
-                      },
-                      "values": {
-                        "$ref": "#/components/schemas/ReportUpdate"
-                      }
-                    },
-                    "required": [
-                      "model",
-                      "values",
-                      "id"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                      "model": {
-                        "const": "Rule"
-                      },
-                      "tenant_id": {
-                        "type": "string",
-                        "format": "uuid",
-                        "description": "The tenant the person works in"
-                      },
-                      "id": {
-                        "type": "string",
-                        "format": "uuid"
-                      },
-                      "values": {
-                        "$ref": "#/components/schemas/RuleUpdate"
-                      }
-                    },
-                    "required": [
-                      "model",
-                      "values",
-                      "id"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                      "model": {
                         "const": "Group"
                       },
                       "tenant_id": {
@@ -2039,8 +1927,6 @@
                       "Publisher",
                       "Subscriber",
                       "Dashboard",
-                      "Report",
-                      "Rule",
                       "Group",
                       "Team",
                       "TeamMember",
@@ -2218,8 +2104,6 @@
                             "Publisher",
                             "Subscriber",
                             "Dashboard",
-                            "Report",
-                            "Rule",
                             "Group",
                             "Team",
                             "TeamMember",
@@ -2814,8 +2698,6 @@
                 "Publisher",
                 "Subscriber",
                 "Dashboard",
-                "Report",
-                "Rule",
                 "Group"
               ]
             }
@@ -3377,177 +3259,6 @@
                         "properties": {
                           "type": {
                             "const": "Dashboard"
-                          },
-                          "id": {
-                            "type": "string",
-                            "format": "uuid"
-                          }
-                        }
-                      },
-                      "principal": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "required": [
-                          "type",
-                          "id"
-                        ],
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "enum": [
-                              "human",
-                              "service",
-                              "application"
-                            ]
-                          },
-                          "id": {
-                            "type": "string",
-                            "format": "uuid"
-                          }
-                        }
-                      },
-                      "group": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "required": [
-                          "type",
-                          "id"
-                        ],
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "enum": [
-                              "Group",
-                              "Team"
-                            ]
-                          },
-                          "id": {
-                            "type": "string",
-                            "format": "uuid"
-                          }
-                        }
-                      },
-                      "expires_at": {
-                        "type": "integer",
-                        "description": "Seconds since 1970, UTC"
-                      }
-                    },
-                    "required": [
-                      "template",
-                      "resource"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                      "tenant_id": {
-                        "type": "string",
-                        "format": "uuid"
-                      },
-                      "template": {
-                        "type": "string",
-                        "enum": [
-                          "report_editor",
-                          "report_viewer"
-                        ]
-                      },
-                      "resource": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "required": [
-                          "type",
-                          "id"
-                        ],
-                        "properties": {
-                          "type": {
-                            "const": "Report"
-                          },
-                          "id": {
-                            "type": "string",
-                            "format": "uuid"
-                          }
-                        }
-                      },
-                      "principal": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "required": [
-                          "type",
-                          "id"
-                        ],
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "enum": [
-                              "human",
-                              "service",
-                              "application"
-                            ]
-                          },
-                          "id": {
-                            "type": "string",
-                            "format": "uuid"
-                          }
-                        }
-                      },
-                      "group": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "required": [
-                          "type",
-                          "id"
-                        ],
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "enum": [
-                              "Group",
-                              "Team"
-                            ]
-                          },
-                          "id": {
-                            "type": "string",
-                            "format": "uuid"
-                          }
-                        }
-                      },
-                      "expires_at": {
-                        "type": "integer",
-                        "description": "Seconds since 1970, UTC"
-                      }
-                    },
-                    "required": [
-                      "template",
-                      "resource"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                      "tenant_id": {
-                        "type": "string",
-                        "format": "uuid"
-                      },
-                      "template": {
-                        "type": "string",
-                        "enum": [
-                          "alarm_handler",
-                          "rule_editor",
-                          "rule_viewer"
-                        ]
-                      },
-                      "resource": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "required": [
-                          "type",
-                          "id"
-                        ],
-                        "properties": {
-                          "type": {
-                            "const": "Rule"
                           },
                           "id": {
                             "type": "string",
@@ -4653,230 +4364,6 @@
           },
           "shared": {
             "type": "boolean"
-          },
-          "tags": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "minLength": 0,
-            "maxLength": 1024
-          }
-        }
-      },
-      "Report": {
-        "type": "object",
-        "additionalProperties": true,
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "createdAt": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "description": "Seconds since 1970, UTC"
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "enabled": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "updatedAt": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "description": "Seconds since 1970, UTC"
-          },
-          "workspace": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The id of a Workspace"
-          }
-        },
-        "required": [
-          "id"
-        ]
-      },
-      "ReportCreate": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "minLength": 0,
-            "maxLength": 1024
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 254
-          }
-        },
-        "required": [
-          "name"
-        ]
-      },
-      "ReportUpdate": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "minLength": 0,
-            "maxLength": 1024
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 254
-          }
-        }
-      },
-      "Rule": {
-        "type": "object",
-        "additionalProperties": true,
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "createdAt": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "description": "Seconds since 1970, UTC"
-          },
-          "enabled": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          "input": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The id of a Channel"
-          },
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "tags": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "updatedAt": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "description": "Seconds since 1970, UTC"
-          },
-          "workspace": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The id of a Workspace"
-          }
-        },
-        "required": [
-          "id"
-        ]
-      },
-      "RuleCreate": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "input": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The id of a Channel"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 254
-          },
-          "tags": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "minLength": 0,
-            "maxLength": 1024
-          }
-        },
-        "required": [
-          "name"
-        ]
-      },
-      "RuleUpdate": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "input": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The id of a Channel"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 254
           },
           "tags": {
             "type": [

@@ -16,7 +16,10 @@ copy. [`app/README.md`](../app/README.md) says how to open and check it.
 | devices, their keys, device types, gateways | certificates (OpenBao, and their records) |
 | channels, and which devices may publish and subscribe | bootstrap profiles and enrollments |
 | groups, and what is shared with whom | |
-| rules, reports and dashboards, as records | running them |
+| dashboards | |
+
+Rules, alarms and reports are kept in neither: their services are part of
+Magistrala EE.
 
 | In Magistrala | In Atom |
 | --- | --- |
@@ -30,7 +33,7 @@ copy. [`app/README.md`](../app/README.md) says how to open and check it.
 | Role in a workspace | May |
 | --- | --- |
 | `admin` | everything, including people and teams |
-| `operator` | run the fleet: devices, channels, groups, rules, dashboards, bootstrap |
+| `operator` | run the fleet: devices, channels, groups, dashboards, bootstrap |
 | `viewer` | see all of it, and read messages |
 | none: a guest | only what is shared with them or their team |
 

@@ -10,7 +10,7 @@ entity Workspace {
   @length("1,254") name: String,
   // Runs the workspace: people, roles, and the workspace itself.
   @includes("operator") admin: Role,
-  // Runs the fleet: devices, channels, groups, rules, reports, and sharing them.
+  // Runs the fleet: devices, channels, groups, and sharing them.
   @includes("viewer") operator: Role,
   // Sees the whole fleet and its data, and changes nothing.
   viewer: Role,

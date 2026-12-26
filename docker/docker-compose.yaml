@@ -47,8 +47,8 @@ services:
       timeout: 5s
       retries: 30
 
-  # People, workspaces, devices, channels, groups, rules, reports, dashboards,
-  # and who may do what with them. The models and access rules are in ../app.
+  # People, workspaces, devices, channels, groups, dashboards, and who may do
+  # what with them. The models and access rules are in ../app.
   atom:
     image: ${ATOM_IMAGE}
     container_name: magistrala-atom

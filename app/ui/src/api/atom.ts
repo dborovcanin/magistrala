@@ -20,8 +20,6 @@ export interface Models {
   Group: Schemas["Group"];
   GroupDevice: Schemas["GroupDevice"];
   GroupChannel: Schemas["GroupChannel"];
-  Rule: Schemas["Rule"];
-  Report: Schemas["Report"];
   Dashboard: Schemas["Dashboard"];
   Team: Schemas["Team"];
   TeamMember: Schemas["TeamMember"];

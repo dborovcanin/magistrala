@@ -30,5 +30,5 @@ action "manage_credentials" appliesTo {
 // The links of a group or a device are shared only with what they are in.
 action "manage_access" appliesTo {
   principal: [Human, Device, ServiceAccount, Workload, Application, Agent],
-  resource: [Workspace, Group, GroupDevice, GroupChannel, Device, Channel, Publisher, Subscriber, Rule, Report, Dashboard],
+  resource: [Workspace, Group, GroupDevice, GroupChannel, Device, Channel, Publisher, Subscriber, Dashboard],
 };

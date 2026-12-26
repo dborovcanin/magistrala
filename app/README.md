@@ -128,10 +128,10 @@ Three things to know when you write seeds, which `proton seeds .` does not say:
 - **Teams** are filled with `TeamMember` records. Atom checks a change to a set
   against the record as it was before, so only a record's own rule can see who
   is added.
-- **Rules and reports** are here only as something to share. Their definitions
-  stay with their services, under the same id.
-- **Not in Atom:** messages, alarms and bootstrap enrollments. Their services
-  ask Atom about the workspace, rule or device they belong to.
+- **Not in Atom:** messages and bootstrap enrollments. Their services ask Atom
+  about the workspace, channel or device they belong to.
+- **Not in Magistrala:** the Rules Engine, alarms and reports. They are services
+  of Magistrala EE, and have no models or actions here yet.
 
 ## Registering a device
 

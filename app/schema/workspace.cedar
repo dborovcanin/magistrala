@@ -16,10 +16,10 @@ when { principal in resource.admin };
 permit (principal, action in [Action::"read", Action::"update", Action::"delete", Action::"manage_members", Action::"manage_access", Action::"check_access", Action::"provision_pki", Action::"call_endpoints"], resource is Workspace)
 when { context.platform_roles.contains("atom-admin") };
 
-permit (principal, action in [Action::"read_messages", Action::"read_alarms"], resource is Workspace)
+permit (principal, action == Action::"read_messages", resource is Workspace)
 when { principal in resource.viewer };
 
-permit (principal, action in [Action::"handle_alarms", Action::"delete_alarms", Action::"manage_enrollments"], resource is Workspace)
+permit (principal, action == Action::"manage_enrollments", resource is Workspace)
 when { principal in resource.operator };
 
 // ---- Teams: operators share with them, admins say who is in them ----
@@ -72,7 +72,7 @@ forbid (principal, action == Action::"manage_access", resource is GroupChannel);
 // One to a group covers the groups, devices and channels in it, now and later.
 // Whoever is given something does not pass it on.
 
-// A customer: the devices, and the readings and alarms of those devices.
+// A customer: the devices, and the readings of those devices.
 @grant("viewer")
 permit (principal in ?principal, action == Action::"read", resource is Group in ?resource);
 @grant("viewer")
@@ -80,7 +80,7 @@ permit (principal in ?principal, action == Action::"read", resource is GroupDevi
 @grant("viewer")
 permit (principal in ?principal, action == Action::"read", resource is GroupChannel in ?resource);
 @grant("viewer")
-permit (principal in ?principal, action in [Action::"read", Action::"read_messages", Action::"read_alarms"], resource is Device in ?resource);
+permit (principal in ?principal, action in [Action::"read", Action::"read_messages"], resource is Device in ?resource);
 @grant("viewer")
 permit (principal in ?principal, action in [Action::"read", Action::"read_messages"], resource is Channel in ?resource);
 
@@ -90,7 +90,7 @@ permit (principal in ?principal, action == Action::"read", resource is Group in 
 @grant("technician")
 permit (principal in ?principal, action == Action::"read", resource is GroupDevice in ?resource);
 @grant("technician")
-permit (principal in ?principal, action in [Action::"read", Action::"update", Action::"manage_credentials", Action::"read_alarms", Action::"handle_alarms"], resource is Device in ?resource);
+permit (principal in ?principal, action in [Action::"read", Action::"update", Action::"manage_credentials"], resource is Device in ?resource);
 @grant("technician")
 permit (principal in ?principal, action == Action::"read", resource is Publisher in ?resource);
 @grant("technician")
@@ -104,7 +104,7 @@ permit (principal in ?principal, action == Action::"read", resource is GroupDevi
 @grant("manager")
 permit (principal in ?principal, action == Action::"read", resource is GroupChannel in ?resource);
 @grant("manager")
-permit (principal in ?principal, action in [Action::"read", Action::"update", Action::"manage_credentials", Action::"read_messages", Action::"read_alarms", Action::"handle_alarms"], resource is Device in ?resource);
+permit (principal in ?principal, action in [Action::"read", Action::"update", Action::"manage_credentials", Action::"read_messages"], resource is Device in ?resource);
 @grant("manager")
 permit (principal in ?principal, action == Action::"read", resource is Publisher in ?resource);
 @grant("manager")

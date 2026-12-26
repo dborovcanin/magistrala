@@ -63,24 +63,6 @@ expect = false
 why = "a customer changes nothing"
 
 [[case]]
-caller = "human:15" # carla
-tenant = 1
-model = "Device"
-id = 110
-action = "read_alarms"
-expect = true
-why = "alarms follow the meter"
-
-[[case]]
-caller = "human:15" # carla
-tenant = 1
-model = "Device"
-id = 110
-action = "handle_alarms"
-expect = false
-why = "a customer does not handle alarms"
-
-[[case]]
 caller = "human:17" # bruno
 tenant = 1
 model = "Device"
@@ -397,24 +379,6 @@ expect = false
 why = "moving a device would share it"
 
 [[case]]
-caller = "human:13" # tom
-tenant = 1
-model = "Rule"
-id = 300
-action = "handle_alarms"
-expect = true
-why = "they are on call for leaks"
-
-[[case]]
-caller = "human:13" # tom
-tenant = 1
-model = "Rule"
-id = 300
-action = "update"
-expect = false
-why = "and does not change the rule"
-
-[[case]]
 caller = "human:14" # mila
 tenant = 1
 model = "Channel"
@@ -696,25 +660,7 @@ action = "read"
 expect = true
 why = "a customer sees what their meter measures"
 
-# ---- Reports and dashboards ----
-
-[[case]]
-caller = "human:15" # carla
-tenant = 1
-model = "Report"
-id = 310
-action = "generate"
-expect = true
-why = "the report was shared with them"
-
-[[case]]
-caller = "human:16" # hugo
-tenant = 1
-model = "Report"
-id = 310
-action = "read"
-expect = false
-why = "with them, and not with their team"
+# ---- Dashboards ----
 
 [[case]]
 caller = "human:15" # carla
@@ -760,6 +706,24 @@ id = 320
 action = "read"
 expect = false
 why = "a guest needs a grant"
+
+[[case]]
+caller = "human:15" # carla
+tenant = 1
+model = "Dashboard"
+id = 323
+action = "read"
+expect = true
+why = "it was shared with them"
+
+[[case]]
+caller = "human:16" # hugo
+tenant = 1
+model = "Dashboard"
+id = 323
+action = "read"
+expect = false
+why = "with them, and not with their team"
 
 [[case]]
 caller = "human:10" # ada
