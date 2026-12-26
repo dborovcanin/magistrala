@@ -665,7 +665,7 @@ services:
   re-db:
     image: docker.io/postgres:18.4-alpine3.24
     container_name: magistrala-re-db
-    # Not ported to Atom v2 yet: docker compose --profile ee
+    # Of Magistrala EE, which turns it on and brings its access rules.
     profiles: [ee]
     restart: on-failure
     command: postgres -c "max_connections=${MG_POSTGRES_MAX_CONNECTIONS}"
@@ -684,7 +684,7 @@ services:
   re:
     image: ghcr.io/absmach/magistrala/re:${MG_RELEASE_TAG}
     container_name: magistrala-re
-    # Not ported to Atom v2 yet: docker compose --profile ee
+    # Of Magistrala EE, which turns it on and brings its access rules.
     profiles: [ee]
     depends_on:
       re-db:
@@ -769,7 +769,7 @@ services:
   alarms-db:
     image: docker.io/postgres:18.4-alpine3.24
     container_name: magistrala-alarms-db
-    # Not ported to Atom v2 yet: docker compose --profile ee
+    # Of Magistrala EE, which turns it on and brings its access rules.
     profiles: [ee]
     restart: on-failure
     command: postgres -c "max_connections=${MG_POSTGRES_MAX_CONNECTIONS}"
@@ -788,7 +788,7 @@ services:
   alarms:
     image: ghcr.io/absmach/magistrala/alarms:${MG_RELEASE_TAG}
     container_name: magistrala-alarms
-    # Not ported to Atom v2 yet: docker compose --profile ee
+    # Of Magistrala EE, which turns it on and brings its access rules.
     profiles: [ee]
     depends_on:
       alarms-db:
@@ -847,7 +847,7 @@ services:
   reports-db:
     image: docker.io/postgres:18.4-alpine3.24
     container_name: magistrala-reports-db
-    # Not ported to Atom v2 yet: docker compose --profile ee
+    # Of Magistrala EE, which turns it on and brings its access rules.
     profiles: [ee]
     restart: on-failure
     command: postgres -c "max_connections=${MG_POSTGRES_MAX_CONNECTIONS}"
@@ -866,7 +866,7 @@ services:
   reports:
     image: ghcr.io/absmach/magistrala/reports:${MG_RELEASE_TAG}
     container_name: magistrala-reports
-    # Not ported to Atom v2 yet: docker compose --profile ee
+    # Of Magistrala EE, which turns it on and brings its access rules.
     profiles: [ee]
     depends_on:
       reports-db:
@@ -938,7 +938,7 @@ services:
   pdf-generator:
     image: gotenberg/gotenberg:8.34.0
     container_name: magistrala-pdf
-    # Not ported to Atom v2 yet: docker compose --profile ee
+    # Of Magistrala EE, which turns it on and brings its access rules.
     profiles: [ee]
     restart: on-failure
     # Gotenberg leaks memory over time (upstream issues #987, #1169); the cap

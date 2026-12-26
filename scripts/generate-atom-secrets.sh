@@ -19,11 +19,13 @@
 #   generate-atom-secrets.sh --force    make new identities and tokens
 #   generate-atom-secrets.sh --retired  list the identities replaced by --force
 #   generate-atom-secrets.sh --forget   forget that list, once they are disabled
+#
+# ATOM_SECRETS_DIR is another folder than docker/atom to keep them in.
 
 set -euo pipefail
 
 root_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-out_dir="${root_dir}/docker/atom"
+out_dir="${ATOM_SECRETS_DIR:-${root_dir}/docker/atom}"
 out_yaml="${out_dir}/bootstrap.yaml"
 out_env="${out_dir}/tokens.env"
 retired="${out_dir}/retired"

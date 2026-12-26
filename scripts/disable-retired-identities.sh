@@ -9,6 +9,9 @@
 #
 # Usage: disable-retired-identities.sh <command that runs psql on Atom's database>
 #
+# The address of Atom and its administrator come from docker/.env, or from the
+# files in ATOM_ENV_FILES, divided by colons, of which the last one counts.
+#
 # Atom lets nobody change what came from its bootstrap file, even after it is
 # gone from the file. So the replaced identities are first released from it in
 # the database. They are then disabled through the API, which also ends what
@@ -25,7 +28,9 @@ if [[ $# -eq 0 ]]; then
 fi
 
 setting() {
-    sed -n "s/^$1=//p" "${root_dir}/docker/.env" | tail -1
+    local files=("${root_dir}/docker/.env")
+    [[ -z "${ATOM_ENV_FILES:-}" ]] || IFS=: read -ra files <<< "${ATOM_ENV_FILES}"
+    sed -n "s/^$1=//p" "${files[@]}" | tail -1
 }
 
 url="${ATOM_URL:-http://127.0.0.1:$(setting ATOM_HTTP_PORT)}"
