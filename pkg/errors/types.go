@@ -19,6 +19,9 @@ var (
 	// ErrRollbackTx indicates failed to rollback transaction.
 	ErrRollbackTx = New("failed to rollback transaction")
 
+	// ErrUnavailable indicates that a service this one depends on gave no answer.
+	ErrUnavailable = New("service temporarily unavailable, try again")
+
 	// ErrAuthentication indicates failure occurred while authenticating the entity.
 	ErrAuthentication = New("failed to perform authentication over the entity")
 

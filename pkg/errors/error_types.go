@@ -237,3 +237,26 @@ func (e *ConflictError) Embed(err error) error {
 }
 
 func (*ConflictError) isNestable() {}
+
+// UnavailableError means that a service this one depends on gave no answer.
+// It says nothing about the request, which may succeed when sent again.
+type UnavailableError struct {
+	customError
+}
+
+var _ nestableError = (*UnavailableError)(nil)
+
+func NewUnavailableError(message string) NestError {
+	return &UnavailableError{
+		customError: newCustomError(message),
+	}
+}
+
+func (e *UnavailableError) Embed(err error) error {
+	embedded := e.customError.Embed(err)
+	return &UnavailableError{
+		customError: *embedded.(*customError),
+	}
+}
+
+func (*UnavailableError) isNestable() {}

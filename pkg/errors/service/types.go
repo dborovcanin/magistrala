@@ -10,6 +10,10 @@ var (
 	// ErrAuthentication indicates failure occurred while authenticating the entity.
 	ErrAuthentication = errors.NewAuthNError("failed to perform authentication over the entity")
 
+	// ErrUnavailable indicates that a service this one depends on gave no
+	// answer, so nothing was decided about the request.
+	ErrUnavailable = errors.NewUnavailableError("service temporarily unavailable, try again")
+
 	// ErrLogin indicates wrong login credentials.
 	ErrLogin = errors.NewAuthNError("invalid credentials")
 

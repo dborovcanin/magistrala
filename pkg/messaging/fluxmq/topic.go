@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	fluxamqp "github.com/absmach/fluxmq/client/amqp"
+	fluxtopics "github.com/absmach/fluxmq/topics"
 	"github.com/absmach/magistrala/pkg/messaging"
 )
 
@@ -44,6 +45,19 @@ func streamFilter(prefix, topic string) string {
 	}
 
 	return topic
+}
+
+// inStream reports whether a message of a stream is one the filter asks for.
+//
+// The broker compares a filter with what follows "$queue/<stream>/". The stream
+// of channel messages holds topics as devices publish them, without that, and
+// there any filter but "#" would match nothing. So that stream is read whole,
+// and filtered here.
+func inStream(prefix, filter, routingKey string) bool {
+	if prefix != msgPrefix || filter == "#" {
+		return true
+	}
+	return fluxtopics.TopicMatch(filter, strings.TrimPrefix(routingKey, prefix+"/"))
 }
 
 // topicFilter returns the MQTT topic filter for subscribing to regular

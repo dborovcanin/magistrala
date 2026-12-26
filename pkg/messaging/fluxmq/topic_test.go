@@ -262,3 +262,23 @@ func TestFormatConsumerName(t *testing.T) {
 		t.Fatalf("consumer name mismatch: got %q, want %q", got, want)
 	}
 }
+
+func TestInStream(t *testing.T) {
+	const topic = "m/ws/c/ch/boiler/json"
+	for _, tc := range []struct {
+		prefix, filter, routingKey string
+		want                       bool
+	}{
+		{"m", "#", topic, true},
+		{"m", "+/c/+/boiler/json", topic, true},
+		{"m", "+/c/+/json", topic, false},
+		{"m", "ws/c/ch/#", topic, true},
+		{"m", "ws/c/other/#", topic, false},
+		// The broker has already filtered the streams it can filter.
+		{"writers", "+/c/+/json", "$queue/writers/ws/c/ch/json", true},
+	} {
+		if got := inStream(tc.prefix, tc.filter, tc.routingKey); got != tc.want {
+			t.Errorf("inStream(%q, %q, %q) = %v, want %v", tc.prefix, tc.filter, tc.routingKey, got, tc.want)
+		}
+	}
+}

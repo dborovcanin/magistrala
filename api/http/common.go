@@ -186,6 +186,15 @@ func EncodeError(_ context.Context, err error, w http.ResponseWriter) {
 		return
 	}
 
+	// First, because it may carry what was being decided when no answer came.
+	if errors.Contains(err, errors.ErrUnavailable) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		if err := json.NewEncoder(w).Encode(errors.ErrUnavailable); err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+		return
+	}
+
 	if errors.Contains(err, errors.ErrAuthentication) {
 		w.WriteHeader(http.StatusUnauthorized)
 		if err := json.NewEncoder(w).Encode(err); err != nil {

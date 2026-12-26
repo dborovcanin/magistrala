@@ -133,6 +133,10 @@ func (a *authnMiddleware) Middleware() func(http.Handler) http.Handler {
 				return
 			}
 			resp, err := a.Authenticate(r.Context(), token)
+			if errors.Contains(err, errors.ErrUnavailable) {
+				encodeError(w, errors.ErrUnavailable, http.StatusServiceUnavailable)
+				return
+			}
 			if err != nil {
 				encodeError(w, err, http.StatusUnauthorized)
 				return

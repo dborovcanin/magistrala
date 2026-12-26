@@ -13,21 +13,11 @@ import (
 
 	fluxamqp "github.com/absmach/fluxmq/client/amqp"
 	"github.com/absmach/magistrala/pkg/events"
+	"github.com/absmach/magistrala/pkg/retry"
 )
 
-// atomEventsDialTimeout bounds how long NewQueueSubscriber's Connect may
-// spend on the TCP dial itself when the broker accepts neither a connection
-// nor a refusal (a blackholed host). The constructor runs synchronously at
-// service startup (cmd/postgres-reader, cmd/timescale-reader), whose
-// degradation contract says an unreachable broker must not hold up startup:
-// the 10s client default is replaced with this shorter budget, after which
-// the caller falls back to TTL-only invalidation.
-//
-// The bound covers the TCP dial only, not the AMQP handshake: a broker that
-// refuses the connection (ECONNREFUSED) fails immediately regardless, while
-// one that accepts TCP but then stalls the handshake is not bounded here --
-// the FluxMQ client exposes no separate handshake timeout -- so that one
-// atypical failure mode can still hold up startup.
+// atomEventsDialTimeout bounds one attempt to reach a host that answers
+// nothing at all, in place of the 10s that the client waits by default.
 const atomEventsDialTimeout = 2 * time.Second
 
 var _ events.Subscriber = (*subQueueStore)(nil)
@@ -98,7 +88,7 @@ func NewQueueSubscriber(_ context.Context, url, connectionName string, topology 
 			logger.Info("Atom events AMQP subscriber reconnecting", "attempt", attempt)
 		}).
 		SetOnConnect(func() {
-			logger.Info("Atom events AMQP subscriber connected", "url", url, "connection", connectionName)
+			logger.Info("Atom events AMQP subscriber connected", "connection", connectionName)
 		})
 
 	client, err := fluxamqp.New(opts)
@@ -120,7 +110,7 @@ func NewQueueSubscriber(_ context.Context, url, connectionName string, topology 
 		Kind:    "topic",
 		Durable: true,
 	}); err != nil {
-		return nil, err
+		return nil, errors.Join(err, client.Close())
 	}
 
 	return &subQueueStore{
@@ -129,6 +119,34 @@ func NewQueueSubscriber(_ context.Context, url, connectionName string, topology 
 		routingKey: topology.RoutingKey,
 		logger:     logger,
 	}, nil
+}
+
+// KeepSubscribed subscribes in the background once the broker can be reached,
+// for as long as ctx lasts. It is for events a service can do without: the
+// service starts and runs whether or not the broker does. The client brings a
+// connection back that is lost later.
+func KeepSubscribed(ctx context.Context, url, connectionName string, topology QueueSubscriberConfig, cfg events.SubscriberConfig, logger *slog.Logger) {
+	go func() {
+		var sub events.Subscriber
+		err := retry.Until(ctx, func() (err error) {
+			if sub, err = NewQueueSubscriber(ctx, url, connectionName, topology, logger); err != nil {
+				return err
+			}
+			if err := sub.Subscribe(ctx, cfg); err != nil {
+				return errors.Join(err, sub.Close())
+			}
+			return nil
+		}, func(err error, wait time.Duration) {
+			logger.Warn("not subscribed to Atom events yet", "error", err, "retry_in", wait.String())
+		})
+		if err != nil {
+			return
+		}
+		<-ctx.Done()
+		if err := sub.Close(); err != nil {
+			logger.Warn("failed to close the subscription to Atom events", "error", err)
+		}
+	}()
 }
 
 func (es *subQueueStore) Subscribe(ctx context.Context, cfg events.SubscriberConfig) error {

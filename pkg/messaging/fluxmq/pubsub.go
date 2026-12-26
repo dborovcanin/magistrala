@@ -103,7 +103,14 @@ func (ps *pubsub) Subscribe(_ context.Context, cfg messaging.SubscriberConfig) e
 	if !ps.directTopicOnly {
 		opts := streamConsumeOptions(ps.prefix, group, cfg)
 
+		filter := streamFilter(ps.prefix, cfg.Topic)
 		if err := ps.client.SubscribeToStream(opts, func(msg *fluxamqp.QueueMessage) {
+			if !inStream(ps.prefix, filter, msg.RoutingKey) {
+				if err := msg.Ack(); err != nil {
+					ps.logWarn("failed to pass over FluxMQ stream message", "error", err, "consumer_group", group)
+				}
+				return
+			}
 			if err := ps.handle(cfg.Handler, msg); err != nil {
 				ps.logWarn("failed to process FluxMQ stream message", "error", err, "topic", cfg.Topic, "consumer_group", group)
 			}
@@ -143,9 +150,13 @@ func (ps *pubsub) Subscribe(_ context.Context, cfg messaging.SubscriberConfig) e
 }
 
 func streamConsumeOptions(prefix, group string, cfg messaging.SubscriberConfig) *fluxamqp.StreamConsumeOptions {
+	filter := streamFilter(prefix, cfg.Topic)
+	if prefix == msgPrefix {
+		filter = "#" // See inStream.
+	}
 	opts := &fluxamqp.StreamConsumeOptions{
 		QueueName:     prefix,
-		Filter:        streamFilter(prefix, cfg.Topic),
+		Filter:        filter,
 		ConsumerGroup: group,
 	}
 	if cfg.AckPolicy == messaging.AckExplicit {

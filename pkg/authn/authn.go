@@ -48,6 +48,8 @@ type Session struct {
 	SuperAdmin      bool
 	Verified        bool
 	Role            Role
+	// Token is what the caller signed in with, to ask Atom as them.
+	Token string
 }
 
 // Authn is magistrala authentication library.
