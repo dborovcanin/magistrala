@@ -212,7 +212,7 @@ export function Dashboard() {
               act="Delete"
               onClose={() => setAsks(false)}
               onAct={async () => {
-                await atom.remove(workspace.id, "Dashboard", id);
+                await atom.remove(workspace.id, "Dashboard", id, d.revision ?? undefined);
                 go("/dashboards");
                 await changed();
                 say("Deleted");

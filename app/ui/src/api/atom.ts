@@ -96,8 +96,9 @@ export async function update(tenant: string, model: Model, id: string, values: o
   }
 }
 
-export const remove = (tenant: string, model: Model, id: string) =>
-  app<void>("delete", { tenant_id: tenant, model, id });
+/** `revision` as for a change, of a model that counts them. */
+export const remove = (tenant: string, model: Model, id: string, revision?: number) =>
+  app<void>("delete", { tenant_id: tenant, model, id, expected_revision: revision });
 
 export const setMember = (
   tenant: string,
