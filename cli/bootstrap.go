@@ -308,7 +308,7 @@ var cmdBootstrap = []cobra.Command{
 				}
 
 				logOKCmd(*cmd)
-			case "bind":
+			case bindVerb:
 				if len(args) != 5 {
 					logUsageCmd(*cmd, cmd.Use)
 					return

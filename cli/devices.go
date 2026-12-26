@@ -4,7 +4,7 @@
 package cli
 
 import (
-	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -12,294 +12,184 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// atomKindDevice is the literal Atom wire kind for CreateEntity/ListEntities.
-// atom.KindDevice and atom.KindDevice are both the Magistrala-internal label
-// "client" — entityCreateInput passes Kind through unmodified, so using
-// either constant here would send the wrong value to Atom.
-const atomKindDevice = "device"
+func newDevicesCmd(o *options) *cobra.Command {
+	return o.objects("devices", "Manage devices", `
+A gateway is a device with "isGateway": true. Which devices it reaches is set
+with "gateways".
 
-// UpdateEntity passes Status straight to Atom's GraphQL EntityStatus enum
-// without going through pkg/atom's enabled/disabled translator, so the wire
-// vocabulary here is Atom's (active/inactive), not Magistrala's.
-const (
-	atomEntityStatusActive   = "active"
-	atomEntityStatusInactive = "inactive"
-)
+"key" gives a device the key that it signs in with. It is shown only once.
 
-const (
-	usageDeviceCreate  = "cli devices create <JSON_device> <workspace_id>"
-	usageDeviceGet     = "cli devices <device_id|all> get <workspace_id>"
-	usageDeviceUpdate  = "cli devices <device_id> update <JSON_string>"
-	usageDeviceDelete  = "cli devices <device_id> delete"
-	usageDeviceEnable  = "cli devices <device_id> enable"
-	usageDeviceDisable = "cli devices <device_id> disable"
-)
+  devices create '{"name":"Meter","external_id":"SN-1"}' <workspace_id>
+  devices <id> update '{"tags":"cellar","metadata":{"floor":-1}}'`,
+		[]string{create, getAll, get, update, enableVerb, disableVerb, deleteVerb, "key"},
+		map[string]operation{
+			create: {jsonWorkspaceArgs, func(r request) (any, error) {
+				device, err := parseJSON[atom.Device](r.args[0])
+				if err != nil {
+					return nil, err
+				}
+				if device.Workspace, err = r.workspaceID(1); err != nil {
+					return nil, err
+				}
+				return r.atom.CreateDevice(r, device)
+			}},
+			getAll: {workspaceArg, func(r request) (any, error) {
+				workspace, err := r.workspaceID(0)
+				if err != nil {
+					return nil, err
+				}
+				return r.atom.ListDevices(r, workspace, page())
+			}},
+			get: {"", func(r request) (any, error) { return r.atom.GetDevice(r, r.workspace, r.id) }},
+			update: {jsonArg, func(r request) (any, error) {
+				device, err := parseJSON[atom.DeviceUpdate](r.args[0])
+				if err != nil {
+					return nil, err
+				}
+				return r.atom.UpdateDevice(r, r.workspace, r.id, device)
+			}},
+			enableVerb:  {"", func(r request) (any, error) { return setDeviceEnabled(r, true) }},
+			disableVerb: {"", func(r request) (any, error) { return setDeviceEnabled(r, false) }},
+			deleteVerb:  {"", func(r request) (any, error) { return nil, r.atom.DeleteEntity(r, r.id) }},
+			"key": {"[key]", func(r request) (any, error) {
+				key := ""
+				if len(r.args) == 1 {
+					key = r.args[0]
+				}
+				return r.atom.CreateSharedKey(r, r.id, key)
+			}},
+		})
+}
 
-func NewDevicesCmd() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "devices <device_id|all|create> [operation] [args...]",
-		Short: "Devices management",
-		Long: `Format:
-  devices create <JSON_device> <workspace_id>
-  devices <device_id|all> <operation> [args...]
-
-Operations (require device_id/all): get, update, delete, enable, disable
-
-A gateway is a device with attributes.is_gateway set — create or update one
-with this command, then use "gateways" to manage its reachability relation.
-
-Examples:
-  devices create <JSON_device> <workspace_id>
-  devices all get <workspace_id>
-  devices <device_id> get
-  devices <device_id> update <JSON_string>
-  devices <device_id> delete
-  devices <device_id> enable
-  devices <device_id> disable`,
-
-		Run: func(cmd *cobra.Command, args []string) {
-			if !requireAtomClient(cmd) {
-				return
-			}
-			if len(args) == 0 {
-				logUsageCmd(*cmd, cmd.Use)
-				return
-			}
-
-			if args[0] == create {
-				handleDeviceCreate(cmd, args[1:])
-				return
-			}
-
-			if len(args) < 2 {
-				logUsageCmd(*cmd, "devices <device_id|all> <get|update|delete|enable|disable> [args...]")
-				return
-			}
-
-			deviceParams := args[0]
-			operation := args[1]
-			opArgs := args[2:]
-
-			switch operation {
-			case get:
-				handleDeviceGet(cmd, deviceParams, opArgs)
-			case update:
-				handleDeviceUpdate(cmd, deviceParams, opArgs)
-			case delete:
-				handleDeviceDelete(cmd, deviceParams, opArgs)
-			case enable:
-				handleDeviceEnable(cmd, deviceParams, opArgs)
-			case disable:
-				handleDeviceDisable(cmd, deviceParams, opArgs)
-			default:
-				logErrorCmd(*cmd, fmt.Errorf("unknown operation: %s", operation))
-			}
-		},
+func setDeviceEnabled(r request, enabled bool) (any, error) {
+	if err := r.atom.SetEntityEnabled(r, r.id, enabled); err != nil {
+		return nil, err
 	}
+	return r.atom.GetDevice(r, r.workspace, r.id)
+}
 
+func newGatewaysCmd(o *options) *cobra.Command {
+	return o.objects("gateways", "Manage which gateways reach a device", `
+setVerb replaces the gateways of a device. An empty list removes them all.
+
+  gateways set <device_id> <gateway_id>,<gateway_id>`,
+		[]string{setVerb, "devices"},
+		map[string]operation{
+			setVerb: {"<device_id> <gateway_ids>", func(r request) (any, error) {
+				workspace, err := deviceWorkspace(r, r.args[0])
+				if err != nil {
+					return nil, err
+				}
+				gateways := strings.FieldsFunc(r.args[1], func(c rune) bool { return c == ',' })
+				current, err := r.atom.DeviceGateways(r, workspace, r.args[0])
+				if err != nil {
+					return nil, err
+				}
+				err = r.atom.SetDeviceGateways(r, workspace, r.args[0], gateways, current)
+				if errors.Is(err, atom.ErrGatewaysConflict) {
+					return nil, fmt.Errorf("somebody else changed them, run it again: %w", err)
+				}
+				return nil, err
+			}},
+			"devices": {workspaceArg, func(r request) (any, error) {
+				workspace, err := r.workspaceID(0)
+				if err != nil {
+					return nil, err
+				}
+				return r.atom.GatewayDevices(r, workspace, r.id, page())
+			}},
+		})
+}
+
+// deviceWorkspace is --workspace, or else what Atom says about the device.
+func deviceWorkspace(r request, id string) (string, error) {
+	if r.workspace != "" {
+		return r.workspace, nil
+	}
+	device, err := r.atom.GetDevice(r, "", id)
+	return device.Workspace, err
+}
+
+func newDeviceTypesCmd(o *options) *cobra.Command {
+	var status string
+	cmd := o.objects("devicetypes", "Manage device types", `
+A type is retired by its status, which is active, deprecated or disabled. A
+version never changes. One with "status": "draft" cannot be bound.
+
+bindVerb gives a device the active version of a type, or the version you name.
+
+  devicetypes create '{"key":"thermostat","name":"Thermostat"}' <workspace_id>
+  devicetypes <id> update '{"status":"deprecated"}'
+  devicetypes <id> create-version '{"capabilities":{"measurements":[{"name":"temperature","unit":"Cel"}]}}'`,
+		[]string{create, getAll, get, update, "versions", "create-version", "active-version", bindVerb},
+		map[string]operation{
+			create: {jsonWorkspaceArgs, func(r request) (any, error) {
+				deviceType, err := parseJSON[atom.DeviceType](r.args[0])
+				if err != nil {
+					return nil, err
+				}
+				if deviceType.Workspace, err = r.workspaceID(1); err != nil {
+					return nil, err
+				}
+				return r.atom.CreateDeviceType(r, deviceType)
+			}},
+			getAll: {workspaceArg, func(r request) (any, error) {
+				workspace, err := r.workspaceID(0)
+				if err != nil {
+					return nil, err
+				}
+				query := page()
+				if status != "" {
+					query.Filters = []atom.Filter{atom.Equal("status", status)}
+				}
+				return r.atom.ListDeviceTypes(r, workspace, query)
+			}},
+			get: {"", inWorkspace(func(r request, workspace string) (any, error) {
+				return r.atom.GetDeviceType(r, workspace, r.id)
+			})},
+			update: {jsonArg, inWorkspace(func(r request, workspace string) (any, error) {
+				deviceType, err := parseJSON[atom.DeviceType](r.args[0])
+				if err != nil {
+					return nil, err
+				}
+				return r.atom.UpdateDeviceType(r, workspace, r.id, deviceType)
+			})},
+			"versions": {"", inWorkspace(func(r request, workspace string) (any, error) {
+				return r.atom.ListDeviceTypeVersions(r, workspace, r.id)
+			})},
+			"create-version": {jsonArg, inWorkspace(func(r request, workspace string) (any, error) {
+				version, err := parseJSON[atom.DeviceTypeVersion](r.args[0])
+				if err != nil {
+					return nil, err
+				}
+				return r.atom.CreateDeviceTypeVersion(r, workspace, r.id, version)
+			})},
+			"active-version": {"", inWorkspace(func(r request, workspace string) (any, error) {
+				return r.atom.ActiveDeviceTypeVersion(r, workspace, r.id)
+			})},
+			bindVerb: {"<device_id> [version_id]", func(r request) (any, error) {
+				workspace, err := deviceWorkspace(r, r.args[0])
+				if err != nil {
+					return nil, err
+				}
+				version := ""
+				if len(r.args) == 2 {
+					version = r.args[1]
+				}
+				return r.atom.BindDeviceType(r, workspace, r.args[0], r.id, version)
+			}},
+		})
+	cmd.Flags().StringVar(&status, "status", "", "list only types with this status")
 	return cmd
 }
 
-func handleDeviceCreate(cmd *cobra.Command, args []string) {
-	if len(args) != 2 {
-		logUsageCmd(*cmd, usageDeviceCreate)
-		return
-	}
-
-	var device atom.Entity
-	if err := json.Unmarshal([]byte(args[0]), &device); err != nil {
-		logErrorCmd(*cmd, err)
-		return
-	}
-	device.Kind = atomKindDevice
-	device.TenantID = args[1]
-
-	// A new device has no id yet, so self-reference cannot arise here --
-	// only the is_gateway-plus-gateways combination can.
-	if err := validateGatewayChain(cmd, "", device); err != nil {
-		return
-	}
-
-	created, err := atomClient.CreateEntity(cmd.Context(), device)
-	if err != nil {
-		logErrorCmd(*cmd, err)
-		return
-	}
-
-	if err := markDeclaredGateways(cmd, created); err != nil {
-		logErrorCmd(*cmd, err)
-		return
-	}
-
-	logJSONCmd(*cmd, created)
-}
-
-// handleDeviceGet's "all" branch lists devices in a workspace, mirroring
-// channels.go's get-with-all-sentinel shape; a single device ID needs no
-// workspace argument since GetEntity takes only the entity ID.
-func handleDeviceGet(cmd *cobra.Command, deviceID string, args []string) {
-	if deviceID == all {
-		if len(args) != 1 {
-			logUsageCmd(*cmd, usageDeviceGet)
-			return
-		}
-
-		q := atom.Query{
-			Kind:     atomKindDevice,
-			TenantID: args[0],
-			Q:        Name,
-			Limit:    Limit,
-			Offset:   Offset,
-		}
-		l, err := atomClient.ListEntities(cmd.Context(), q)
+// inWorkspace is for what Atom finds only in the workspace it is asked about.
+func inWorkspace(call func(request, string) (any, error)) func(request) (any, error) {
+	return func(r request) (any, error) {
+		workspace, err := r.workspaceID(len(r.args))
 		if err != nil {
-			logErrorCmd(*cmd, err)
-			return
+			return nil, err
 		}
-
-		logJSONCmd(*cmd, l)
-		return
+		return call(r, workspace)
 	}
-
-	if len(args) != 0 {
-		logUsageCmd(*cmd, usageDeviceGet)
-		return
-	}
-
-	d, err := atomClient.GetEntity(cmd.Context(), deviceID)
-	if err != nil {
-		logErrorCmd(*cmd, err)
-		return
-	}
-
-	logJSONCmd(*cmd, d)
-}
-
-func handleDeviceUpdate(cmd *cobra.Command, deviceID string, args []string) {
-	if len(args) != 1 {
-		logUsageCmd(*cmd, usageDeviceUpdate)
-		return
-	}
-
-	var device atom.Entity
-	if err := json.Unmarshal([]byte(args[0]), &device); err != nil {
-		logErrorCmd(*cmd, err)
-		return
-	}
-
-	if err := validateGatewayChain(cmd, deviceID, device); err != nil {
-		return
-	}
-
-	updated, err := atomClient.UpdateEntity(cmd.Context(), deviceID, device)
-	if err != nil {
-		logErrorCmd(*cmd, err)
-		return
-	}
-
-	if err := markDeclaredGateways(cmd, updated); err != nil {
-		logErrorCmd(*cmd, err)
-		return
-	}
-
-	logJSONCmd(*cmd, updated)
-}
-
-// validateGatewayChain rejects a create/update payload that would leave the
-// device both a gateway and reachable through gateways of its own
-// (pkg/atom.ValidateGatewayChain, architecture.md §8 A15) -- this command
-// bypasses SetDeviceGateways entirely, so that check never runs unless
-// something here calls it too. deviceID is "" for create, where
-// self-reference cannot yet arise.
-//
-// Checked against exactly the payload being written, not a re-read of the
-// device: UpdateEntity replaces the whole attributes value rather than
-// merging (see fakeAtomDevices in pkg/atom's tests), so whatever this
-// payload sets for is_gateway and gateways is exactly what will be
-// persisted -- there is no stale prior state to additionally account for.
-func validateGatewayChain(cmd *cobra.Command, deviceID string, device atom.Entity) error {
-	isGateway, _ := device.Attributes[atom.AttributeIsGateway].(bool)
-	if err := atom.ValidateGatewayChain(deviceID, isGateway, atom.GatewaysDeclared(device)); err != nil {
-		logErrorCmd(*cmd, err)
-		return err
-	}
-	return nil
-}
-
-// markDeclaredGateways flags is_gateway on every id the just-written
-// entity's gateways attribute names, the same way "gateways set" does via
-// SetDeviceGateways -- but this command bypasses SetDeviceGateways
-// entirely, unmarshaling arbitrary Entity JSON and writing it straight
-// through. Left unpatched, devices <id> update '{"attributes":
-// {"gateways":["gw-1"]}}' creates a real relay with gw-1 unflagged: the
-// help text above points operators at exactly this command for gateways,
-// so it is a reachable path back to Q1's cross-tenant leak, not a
-// theoretical one (P3).
-//
-// Runs after the entity write, against the entity the API just returned --
-// not the caller-unmarshaled one -- rather than before it: a device that
-// names itself as one of its own gateways then has its own just-written
-// attributes marked directly, instead of a snapshot taken before this
-// write landed racing it the way SetDeviceGateways's own pre-P2 bug did.
-//
-// A marking failure is returned rather than merely logged (S2): the entity
-// write it follows has already succeeded and cannot be rolled back -- Atom
-// has no cross-entity transactions -- but silently continuing to print a
-// clean success result would leave an operator believing a gateway is
-// trusted when it is not. Callers must treat this the same as any other
-// command failure: report it and stop, not report it and proceed anyway.
-func markDeclaredGateways(cmd *cobra.Command, entity atom.Entity) error {
-	gatewayIDs := atom.GatewaysDeclared(entity)
-	if len(gatewayIDs) == 0 {
-		return nil
-	}
-	if err := atomClient.MarkGateways(cmd.Context(), gatewayIDs); err != nil {
-		return fmt.Errorf("%s was saved, but flagging its declared gateways (%s) failed -- run \"gateways set %s %s\" to retry: %w",
-			entity.ID, strings.Join(gatewayIDs, ","), entity.ID, strings.Join(gatewayIDs, ","), err)
-	}
-	return nil
-}
-
-func handleDeviceDelete(cmd *cobra.Command, deviceID string, args []string) {
-	if len(args) != 0 {
-		logUsageCmd(*cmd, usageDeviceDelete)
-		return
-	}
-
-	if err := atomClient.DeleteEntity(cmd.Context(), deviceID); err != nil {
-		logErrorCmd(*cmd, err)
-		return
-	}
-
-	logOKCmd(*cmd)
-}
-
-func handleDeviceEnable(cmd *cobra.Command, deviceID string, args []string) {
-	if len(args) != 0 {
-		logUsageCmd(*cmd, usageDeviceEnable)
-		return
-	}
-
-	d, err := atomClient.UpdateEntity(cmd.Context(), deviceID, atom.Entity{Status: atomEntityStatusActive})
-	if err != nil {
-		logErrorCmd(*cmd, err)
-		return
-	}
-
-	logJSONCmd(*cmd, d)
-}
-
-func handleDeviceDisable(cmd *cobra.Command, deviceID string, args []string) {
-	if len(args) != 0 {
-		logUsageCmd(*cmd, usageDeviceDisable)
-		return
-	}
-
-	d, err := atomClient.UpdateEntity(cmd.Context(), deviceID, atom.Entity{Status: atomEntityStatusInactive})
-	if err != nil {
-		logErrorCmd(*cmd, err)
-		return
-	}
-
-	logJSONCmd(*cmd, d)
 }

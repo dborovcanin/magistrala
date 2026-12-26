@@ -1,6 +1,7 @@
 # Magistrala CLI
 
-The Magistrala CLI is backed by Atom GraphQL. It talks to the Atom GraphQL endpoint directly instead of the removed legacy HTTP management APIs.
+Manages workspaces, people, devices and channels from a terminal. It calls
+Atom's API with your token, so it can do what you can do.
 
 ## Build
 
@@ -20,24 +21,17 @@ inside the Compose network. To use another endpoint or token, set:
 
 | Variable              | Purpose                                             |
 | --------------------- | --------------------------------------------------- |
-| `ATOM_URL`            | Atom base URL; the endpoint is this plus `/graphql` |
-| `ATOM_GRAPHQL_URL`    | Full GraphQL endpoint, overrides `ATOM_URL`         |
+| `ATOM_URL`            | Atom base URL, `http://localhost:8080` by default   |
 | `ATOM_SERVICE_TOKEN`  | Bearer token, falling back to `ATOM_ADMIN_TOKEN`    |
-| `MG_CLI_ATOM_TIMEOUT` | CLI request timeout; defaults to `90s` when unset   |
+| `MG_CLI_ATOM_TIMEOUT` | Request timeout; defaults to `90s` when unset       |
 
-Without `ATOM_URL` the CLI defaults to `http://localhost:8080/graphql`. The CLI
-does not use the backend service `ATOM_TIMEOUT`; set `MG_CLI_ATOM_TIMEOUT` only
-when an interactive command needs a different request timeout.
+The CLI does not use the services' `ATOM_TIMEOUT`.
 
-Both settings also have flags, which win over the environment:
+The first two also have flags, which win over the environment:
 
 ```bash
-./build/cli --graphql-url http://localhost:8080/graphql --token "$TOKEN" workspaces list
+./build/cli --atom-url http://localhost:8080 --token "$TOKEN" workspaces list
 ```
-
-`--graphql-url` also configures the `pkg/atom` client behind `devices`,
-`gateways`, `devicetypes` and `users`: the Atom base URL is the endpoint minus
-its trailing `/graphql`.
 
 These persistent flags apply to every listing command:
 
@@ -46,7 +40,11 @@ These persistent flags apply to every listing command:
 | `-l`, `--limit` | page size, `10` by default |
 | `-o`, `--offset` | records to skip |
 | `-n`, `--name` | name search, used by `devices all get` and `users all get` |
-| `-r`, `--raw` | raw output for easier parsing |
+| `-r`, `--raw` | JSON on one line, for easier parsing |
+| `-w`, `--workspace` | ID of the workspace, where a command needs one |
+
+A command that fails says why on standard error and exits with a status other
+than 0.
 
 ## Login
 
@@ -79,7 +77,7 @@ Authenticated users must provide their current password when changing it:
 
 ## Workspaces
 
-Workspaces map to Atom tenants.
+A workspace is a tenant in Atom.
 
 ```bash
 ./build/cli workspaces create "Demo Workspace" --alias demo
@@ -89,40 +87,37 @@ Workspaces map to Atom tenants.
 
 ## Channels
 
-Channels map to Atom resources with `kind="channel"`.
+`route` is a readable name to use in topics in place of the id.
 
 ```bash
-./build/cli channels create <workspace_id> "Measurements"
-./build/cli channels create <workspace_id> "Alerts" --attributes '{"retention":"7d"}'
+./build/cli channels create <workspace_id> "Measurements" --route measurements
 ./build/cli channels list <workspace_id>
-./build/cli channels list <workspace_id> --kind ""
-./build/cli channels get <channel_id>
+./build/cli channels get <channel_id> -w <workspace_id>
+./build/cli channels connect <channel_id> <device_id> -w <workspace_id>
+./build/cli channels disconnect <channel_id> <device_id> -w <workspace_id>
 ```
 
-## Groups
+## Groups and teams
 
-Atom exposes one mutation per group type, so `--type` selects between
-`createObjectGroup` and `createPrincipalGroup`. It defaults to `object`, and
-any other value is rejected before the request is sent.
+A group holds devices and channels. A team holds people.
 
 ```bash
-./build/cli groups create <workspace_id> "Factory Floor" --description "Plant devices"
-./build/cli groups create <workspace_id> "Operators" --type principal
+./build/cli groups create <workspace_id> "Factory Floor"
 ./build/cli groups list <workspace_id>
-./build/cli groups get <group_id>
+./build/cli teams create <workspace_id> "Night shift"
+./build/cli teams list <workspace_id>
 ```
 
 ## Authorization
 
 ```bash
-./build/cli authz check <subject_id> read --object-kind resource --object-id <resource_id>
-./build/cli authz check <subject_id> publish --resource-id <channel_id>
+./build/cli authz check <subject_id> publish --help
 ```
 
 ## Devices, gateways and device types
 
-These commands go through `pkg/atom`'s typed client. Devices are Atom entities
-of kind `device`.
+Register a device, then give it the key that it signs in with. The key is shown
+only once.
 
 ```bash
 ./build/cli devices create <JSON_device> <workspace_id>
@@ -132,9 +127,10 @@ of kind `device`.
 ./build/cli devices <device_id> enable
 ./build/cli devices <device_id> disable
 ./build/cli devices <device_id> delete
+./build/cli devices <device_id> key
 ```
 
-A gateway is a device with `attributes.is_gateway` set; `gateways` manages the
+A gateway is a device with `"isGateway": true`; `gateways` manages the
 reachability relation between devices and gateways.
 
 ```bash
@@ -160,9 +156,6 @@ JSON object:
 ```
 
 ## Users
-
-`users` goes through the same typed client. Users are Atom entities of kind
-`human`.
 
 ```bash
 ./build/cli users create <JSON_user> [workspace_id]

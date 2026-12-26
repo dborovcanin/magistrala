@@ -15,17 +15,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Operation name literals shared across CLI subcommands.
-const (
-	all     = "all"
-	create  = "create"
-	get     = "get"
-	update  = "update"
-	delete  = "delete"
-	enable  = "enable"
-	disable = "disable"
-)
-
 var (
 	// Limit query parameter.
 	Limit uint64 = 10
