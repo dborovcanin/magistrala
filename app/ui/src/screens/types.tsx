@@ -1,7 +1,7 @@
 // Copyright (c) Abstract Machines
 // SPDX-License-Identifier: Apache-2.0
 
-import { Plus, X } from "lucide-react";
+import { CirclePlus, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import * as atom from "../api/atom";
@@ -13,7 +13,6 @@ import { type Column, RecordList } from "../ui/list";
 import { Part } from "../ui/parts";
 import { Loaded, Screen } from "../ui/screen";
 import { Times } from "./channels";
-import { FLEET } from "./devices";
 
 export interface Measurement {
   name: string;
@@ -49,11 +48,10 @@ export function DeviceTypes() {
     <Screen
       id="device-types"
       title="Device types"
-      sections={FLEET}
       actions={
         is("operator") && (
           <To className={buttonClass({ look: "main" })} to="/new-device-type" data-action="create">
-            <Plus size={15} /> New type
+            <CirclePlus size={16} /> New type
           </To>
         )
       }
@@ -171,7 +169,7 @@ function Version({ of: v }: { of: atom.Row<"DeviceTypeVersion"> }) {
       {measurements.length > 0 && (
         <div className="tags">
           {measurements.map(m => (
-            <Badge key={m.name} plain>
+            <Badge key={m.name}>
               {label(m.name)}
               {m.unit && <span>· {m.unit}</span>}
             </Badge>

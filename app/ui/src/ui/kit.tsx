@@ -3,7 +3,17 @@
 
 // The small parts every screen is made of.
 
-import { Check, CircleAlert, Copy, X } from "lucide-react";
+import {
+  Check,
+  CircleAlert,
+  CircleCheck,
+  Copy,
+  PencilLine,
+  ShieldAlert,
+  ShieldBan,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import {
   type ButtonHTMLAttributes,
   createContext,
@@ -41,36 +51,37 @@ export function Button({ look, small, icon, busy, className, disabled, ...rest }
   );
 }
 
-export type Tone = "good" | "warn" | "bad";
-
-export function Badge({ tone, plain, children }: { tone?: Tone; plain?: boolean; children: ReactNode }) {
-  return <span className={`badge ${tone ?? ""} ${plain ? "plain" : ""}`}>{children}</span>;
+export function Badge({ warn, children }: { warn?: boolean; children: ReactNode }) {
+  return <span className={`badge ${warn ? "warn" : ""}`}>{children}</span>;
 }
 
-const STATES: Record<string, [string, Tone?]> = {
-  active: ["Active", "good"],
-  inactive: ["Disabled"],
-  suspended: ["Suspended", "bad"],
-  deprecated: ["Deprecated", "warn"],
-  disabled: ["Disabled"],
-  draft: ["Draft"],
-  enabled: ["Enabled", "good"],
+const STATES: Record<string, [text: string, look: "on" | "off" | "bad" | "", icon: typeof X]> = {
+  active: ["Active", "on", ShieldCheck],
+  enabled: ["Enabled", "on", ShieldCheck],
+  inactive: ["Disabled", "off", ShieldBan],
+  disabled: ["Disabled", "off", ShieldBan],
+  suspended: ["Suspended", "bad", ShieldBan],
+  deprecated: ["Deprecated", "off", ShieldAlert],
+  draft: ["Draft", "", PencilLine],
 };
 
 export function State({ of }: { of?: string | boolean | null }) {
   if (of === null || of === undefined) return null;
-  const [text, tone] = STATES[of === true ? "enabled" : of === false ? "disabled" : of] ?? [String(of)];
-  return <Badge tone={tone}>{text}</Badge>;
+  const key = of === true ? "enabled" : of === false ? "disabled" : of;
+  const [text, look, Icon] = STATES[key] ?? [key, "", ShieldCheck];
+  return (
+    <span className={`state ${look}`}>
+      <Icon size={16} /> {text}
+    </span>
+  );
 }
 
-export function Tags({ of }: { of?: string | null }) {
+export function Tags({ of, strong }: { of?: string | null; strong?: boolean }) {
   const all = (of ?? "").split(",").flatMap(t => t.trim() || []);
   return (
-    <span className="tags">
+    <span className={`tags ${strong ? "strong" : ""}`}>
       {all.map(t => (
-        <Badge key={t} plain>
-          {t}
-        </Badge>
+        <Badge key={t}>{t}</Badge>
       ))}
     </span>
   );
@@ -340,23 +351,23 @@ export function Menu({
   label,
   button,
   side = "",
-  className = "",
+  look = buttonClass({ icon: true }),
   children,
 }: {
   label: string;
   button: ReactNode;
   side?: string;
-  className?: string;
+  look?: string;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const ref = useAway(open, close);
   return (
-    <div className={`pop ${className}`} ref={ref}>
+    <div className="pop" ref={ref}>
       <button
         type="button"
-        className={side.includes("up") ? "" : buttonClass({ icon: true })}
+        className={look}
         aria-label={label}
         aria-expanded={open}
         title={label}
@@ -375,16 +386,16 @@ export function Menu({
   );
 }
 
-const Toast = createContext<(text: string) => void>(() => {});
-/** Says in a corner that something was done. */
+const Toast = createContext<(text: string, bad?: boolean) => void>(() => {});
+/** Says in a corner that something was done, or that it was not. */
 export const useToast = () => use(Toast);
 
 export function Toasts({ children }: { children: ReactNode }) {
-  const [all, setAll] = useState<{ id: number; text: string }[]>([]);
+  const [all, setAll] = useState<{ id: number; text: string; bad?: boolean }[]>([]);
   const next = useRef(0);
-  const say = useCallback((text: string) => {
+  const say = useCallback((text: string, bad?: boolean) => {
     const id = next.current++;
-    setAll(now => [...now.slice(-2), { id, text }]);
+    setAll(now => [...now.slice(-2), { id, text, bad }]);
     setTimeout(() => setAll(now => now.filter(t => t.id !== id)), 4000);
   }, []);
   return (
@@ -392,8 +403,8 @@ export function Toasts({ children }: { children: ReactNode }) {
       {children}
       <div className="toasts" role="status">
         {all.map(t => (
-          <div className="toast" key={t.id}>
-            {t.text}
+          <div className={`toast ${t.bad ? "bad" : ""}`} key={t.id}>
+            {t.bad ? <CircleAlert size={16} /> : <CircleCheck size={16} />} {t.text}
           </div>
         ))}
       </div>

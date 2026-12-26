@@ -1,7 +1,7 @@
 // Copyright (c) Abstract Machines
 // SPDX-License-Identifier: Apache-2.0
 
-import { Ellipsis, Plus, Trash2 } from "lucide-react";
+import { CirclePlus, Ellipsis, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useParams } from "react-router";
 import * as atom from "../api/atom";
@@ -37,7 +37,7 @@ export function Channels() {
       actions={
         is("operator") && (
           <To className={buttonClass({ look: "main" })} to="/new-channel" data-action="create">
-            <Plus size={15} /> New channel
+            <CirclePlus size={16} /> New channel
           </To>
         )
       }

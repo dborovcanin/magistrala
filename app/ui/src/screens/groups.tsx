@@ -1,7 +1,7 @@
 // Copyright (c) Abstract Machines
 // SPDX-License-Identifier: Apache-2.0
 
-import { Ellipsis, Plus, Trash2 } from "lucide-react";
+import { CirclePlus, Ellipsis, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import * as atom from "../api/atom";
@@ -13,7 +13,7 @@ import { Part } from "../ui/parts";
 import { Loaded, Screen } from "../ui/screen";
 import { ShareButton } from "../ui/share";
 import { Times } from "./channels";
-import { Extra, FLEET } from "./devices";
+import { Extra } from "./devices";
 
 const columns: Column<atom.Row<"Group">>[] = [
   { field: "name", title: "Name", sort: true, show: g => g.name },
@@ -33,11 +33,10 @@ export function Groups() {
     <Screen
       id="groups"
       title="Groups"
-      sections={FLEET}
       actions={
         is("operator") && (
           <To className={buttonClass({ look: "main" })} to="/new-group" data-action="create">
-            <Plus size={15} /> New group
+            <CirclePlus size={16} /> New group
           </To>
         )
       }

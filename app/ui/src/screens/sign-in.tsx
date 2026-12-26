@@ -66,7 +66,7 @@ export function SignIn({
 
   if (mailed)
     return (
-      <Door id="sign-in" title="Look in your mail">
+      <Door id="sign-in" title="Look in your mail" heading="">
         <Empty title="Look in your mail">
           <p>
             {mailed.what === "register"
@@ -81,7 +81,7 @@ export function SignIn({
             onClick={() =>
               (mailed.what === "register" ? atom.resendVerification : atom.askPasswordReset)(mailed.to).then(
                 () => say("Sent again"),
-                e => say(explain(e)),
+                e => say(explain(e), true),
               )
             }
           >
@@ -101,7 +101,7 @@ export function SignIn({
         />
         <p className="ways">
           <button type="button" className="link" onClick={() => go("sign-in")}>
-            Sign in instead
+            Have an account? <b>Sign in</b>
           </button>
         </p>
       </Door>
@@ -131,7 +131,7 @@ export function SignIn({
           </button>
           {config.data?.self_registration_enabled && (
             <button type="button" className="link" onClick={() => go("register")}>
-              Make an account
+              Not registered? <b>Make an account</b>
             </button>
           )}
         </p>

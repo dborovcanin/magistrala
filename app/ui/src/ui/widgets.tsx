@@ -107,7 +107,7 @@ export function WidgetView({
             {latest.slice(0, MOST_BARS).map(({ line, last }) => (
               <li key={line.key} title={new Date(last[0]).toLocaleString()}>
                 <span className="cut">{name(line.device)}</span>
-                <span className="bar">
+                <span className="bar-of">
                   <i style={{ width: `${(Math.abs(last[1]) / most) * 100}%` }} />
                 </span>
                 <span className="num">{said(last[1], line.onoff)}</span>
@@ -138,7 +138,7 @@ export function WidgetView({
               {figure(newest.last[1])} <small className="soft">{unit}</small>
             </p>
             <meter className="gone" min={min} max={max} value={newest.last[1]} aria-label={title} />
-            <span className="bar tall" aria-hidden="true">
+            <span className="bar-of tall" aria-hidden="true">
               <i style={{ width: `${part * 100}%` }} />
             </span>
             <p className="row soft num" style={{ justifyContent: "space-between" }}>

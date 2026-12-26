@@ -4,12 +4,16 @@
 // The frame of a screen: its name, where it belongs, and what can be done.
 
 import type { UseQueryResult } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
-import { NavLink } from "react-router";
+import { ChevronRight } from "lucide-react";
+import { createContext, type ReactNode, use, useEffect } from "react";
+import { createPortal } from "react-dom";
+import { useLocation } from "react-router";
 import { ApiError } from "../api/client";
-import { type Need, To, useApp, useTo } from "../lib/app";
+import { type Need, To, useApp } from "../lib/app";
 import { Empty, Problem } from "./kit";
+
+/** Where in the bar above a screen says what it is, and the place of the menu it is in. */
+export const Trail = createContext<{ end: HTMLElement | null; place?: string }>({ end: null });
 
 export function Screen({
   id,
@@ -19,7 +23,6 @@ export function Screen({
   back,
   actions,
   narrow,
-  sections,
   children,
 }: {
   id: string;
@@ -31,39 +34,39 @@ export function Screen({
   back?: [path: string, name: string];
   actions?: ReactNode;
   narrow?: boolean;
-  sections?: [path: string, name: string, Need?][];
   children: ReactNode;
 }) {
-  const { is } = useApp();
-  const to = useTo();
+  const { end, place } = use(Trail);
+  const path = useLocation().pathname;
   useEffect(() => {
     document.title = `${title} · Magistrala`;
   }, [title]);
-  const shown = sections?.filter(([, , need]) => is(need ?? "member")) ?? [];
   return (
     <main className={`screen ${narrow ? "narrow" : ""}`} data-screen={id}>
       <div className="head">
         <div className="title">
-          {back && (
-            <To className="crumb row" to={back[0]} style={{ gap: "0.25rem" }}>
-              <ArrowLeft size={13} /> {back[1]}
-            </To>
-          )}
           <h1>
             <span data-field={named ? "name" : undefined}>{title}</span> {beside}
           </h1>
         </div>
         {actions && <div className="row">{actions}</div>}
       </div>
-      {shown.length > 1 && (
-        <nav className="sections" aria-label={title}>
-          {shown.map(([path, name]) => (
-            <NavLink key={path} to={to(path)} className={({ isActive }) => (isActive ? "on" : "")}>
-              {name}
-            </NavLink>
-          ))}
-        </nav>
-      )}
+      {end &&
+        path !== place &&
+        createPortal(
+          <>
+            {back && back[0] !== place && (
+              <>
+                <ChevronRight size={14} />
+                <To to={back[0]}>{back[1]}</To>
+              </>
+            )}
+            <ChevronRight size={14} />
+            {/* "Edit" is enough after the name of what is edited. */}
+            <span aria-current="page">{back ? title.replace(` ${back[1]}`, "") : title}</span>
+          </>,
+          end,
+        )}
       {children}
     </main>
   );

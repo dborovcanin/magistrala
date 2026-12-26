@@ -89,9 +89,7 @@ export function Readings({
         <>
           {recent.data?.sample && (
             <span title="Only Atom runs here, so these messages are made up. A running Magistrala shows the real ones.">
-              <Badge tone="warn" plain>
-                Sample data
-              </Badge>
+              <Badge warn>Sample data</Badge>
             </span>
           )}
           {publish && (

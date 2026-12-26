@@ -5,7 +5,7 @@
 // serial and a secret asks once, and is given everything else.
 
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
+import { CirclePlus, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { ApiError } from "../api/client";
 import * as setup from "../api/setup";
@@ -14,7 +14,6 @@ import { slotsIn } from "../lib/template";
 import { Button, Card, Confirm, Dialog, Empty, Field, Problem, Snippet, State, useToast } from "../ui/kit";
 import { type Option, Picker } from "../ui/picker";
 import { Screen } from "../ui/screen";
-import { FLEET } from "./devices";
 
 const TEMPLATE = `{
   "device": "{{ .Bindings.device.ID }}",
@@ -45,7 +44,6 @@ export function Setup() {
     <Screen
       id="setup"
       title="First settings"
-      sections={FLEET}
       actions={
         !failed && (
           <Button
@@ -54,7 +52,7 @@ export function Setup() {
             title={all.length ? undefined : "Write the settings first"}
             onClick={() => setOpen("enroll")}
           >
-            <Plus size={15} /> Expect a device
+            <CirclePlus size={16} /> Expect a device
           </Button>
         )
       }

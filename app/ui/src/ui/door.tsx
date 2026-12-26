@@ -7,16 +7,14 @@ import { type ReactNode, useEffect } from "react";
 export function Door({
   id,
   title,
-  brand = "Magistrala",
+  heading = title,
   over,
-  wide,
   children,
 }: {
   id: string;
   title: string;
-  brand?: string;
+  heading?: string;
   over?: boolean;
-  wide?: boolean;
   children: ReactNode;
 }) {
   useEffect(() => {
@@ -24,10 +22,11 @@ export function Door({
   }, [title]);
   return (
     <main className={`door ${over ? "over" : ""}`} data-screen={id}>
-      <div className={`card ${wide ? "wide" : ""}`}>
-        <h1 className="brand">
-          <img src="/icon.svg" alt="" /> {brand}
-        </h1>
+      <div className="card">
+        <div className="logo">
+          <img src="/logo.svg" alt="Magistrala" />
+        </div>
+        {heading && <h1>{heading}</h1>}
         {children}
       </div>
     </main>

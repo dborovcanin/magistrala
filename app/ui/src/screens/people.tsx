@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Ellipsis, Plus, Trash2, UserMinus } from "lucide-react";
+import { CirclePlus, Ellipsis, Plus, Trash2, UserMinus } from "lucide-react";
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import * as atom from "../api/atom";
-import { type Need, To, useApp, useChanged, useGo, useMay, useParts, useRecord } from "../lib/app";
+import { To, useApp, useChanged, useGo, useMay, useParts, useRecord } from "../lib/app";
 import { common, RecordForm } from "../ui/form";
 import {
   Ago,
@@ -28,11 +28,6 @@ import { type Column, RecordList, SearchBox, useEnd, usePaused } from "../ui/lis
 import { Part } from "../ui/parts";
 import { Loaded, Screen, Waiting } from "../ui/screen";
 import { Times } from "./channels";
-
-const SECTIONS: [string, string, Need][] = [
-  ["/people", "Members", "admin"],
-  ["/teams", "Teams", "operator"],
-];
 
 const ROLES: [atom.Role | "guest", string, string][] = [
   ["admin", "Admin", "Everything: people, devices and the workspace itself"],
@@ -96,10 +91,9 @@ export function People() {
     <Screen
       id="people"
       title="People"
-      sections={SECTIONS}
       actions={
         <Button look="main" onClick={() => setAdding(true)}>
-          <Plus size={15} /> Add person
+          <CirclePlus size={16} /> Add person
         </Button>
       }
     >
@@ -132,7 +126,7 @@ export function People() {
                   return (
                     <tr key={p.id}>
                       <td>
-                        <b>{p.name}</b> {p.id === me && <Badge plain>You</Badge>}
+                        <b>{p.name}</b> {p.id === me && <Badge>You</Badge>}
                       </td>
                       <td>
                         <select
@@ -433,11 +427,10 @@ export function Teams() {
     <Screen
       id="teams"
       title={is("admin") ? "People" : "Teams"}
-      sections={SECTIONS}
       actions={
         is("admin") && (
           <To className={buttonClass({ look: "main" })} to="/new-team" data-action="create">
-            <Plus size={15} /> New team
+            <CirclePlus size={16} /> New team
           </To>
         )
       }

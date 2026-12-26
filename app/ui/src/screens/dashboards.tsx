@@ -1,7 +1,7 @@
 // Copyright (c) Abstract Machines
 // SPDX-License-Identifier: Apache-2.0
 
-import { Ellipsis, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { CirclePlus, Ellipsis, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 import * as atom from "../api/atom";
@@ -33,7 +33,7 @@ function useOwner() {
 }
 
 const Shared = ({ of }: { of?: boolean | null }) =>
-  of ? <Badge plain>Whole workspace</Badge> : <span className="soft">Not everyone</span>;
+  of ? <Badge>Whole workspace</Badge> : <span className="soft">Not everyone</span>;
 
 export function Dashboards() {
   const { me } = useApp();
@@ -63,7 +63,7 @@ export function Dashboards() {
       title="Dashboards"
       actions={
         <To className={buttonClass({ look: "main" })} to="/new-dashboard" data-action="create">
-          <Plus size={15} /> New dashboard
+          <CirclePlus size={16} /> New dashboard
         </To>
       }
     >
@@ -199,7 +199,7 @@ export function Dashboard() {
                 <Empty title="Nothing on it yet">
                   {may("update") && (
                     <To className={buttonClass({ look: "main" })} to={`/edit-dashboard/${id}`}>
-                      <Plus size={15} /> Add charts
+                      <CirclePlus size={16} /> Add charts
                     </To>
                   )}
                 </Empty>

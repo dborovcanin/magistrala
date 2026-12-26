@@ -10,10 +10,10 @@ seems to need a change there, say so and stop.
 - Built with: React, Vite and TypeScript
 - Style: Compact. Dense tables and small controls; for people who work in it all day.
 - Layout: Sidebar: a navigation sidebar on the left and the working area beside it.
-- Main color, for what people act on: `#0b4a7f`
-- Accent color, sparingly: `#0f8f83`
-- Background: `#f6f8fa`
-- Text: `#111c2b`
+- Main color, for what people act on: `#073764`
+- Accent color, sparingly: `#2a9d90`
+- Background: `#ffffff`
+- Text: `#020817`
 - Fonts: Inter for headings, Inter for the rest, bundled with the UI and not loaded from another site; `'Inter', ui-sans-serif, system-ui, sans-serif` where they are missing
 - Designed first for a desktop; it must also work on a phone.
 

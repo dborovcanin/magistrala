@@ -1,6 +1,7 @@
 // Copyright (c) Abstract Machines
 // SPDX-License-Identifier: Apache-2.0
 
+import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { Button, Field, Problem } from "./kit";
 
@@ -38,6 +39,7 @@ export function AccountForm({
   const [asked, setAsked] = useState<Asked>({ name: "", email: "", password: "" });
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
+  const [seen, setSeen] = useState(false);
   return (
     <form
       className="form"
@@ -59,19 +61,32 @@ export function AccountForm({
         const { of, label, type, fill, hint } = FIELDS[ask];
         return (
           <Field key={ask} label={label} hint={hint}>
-            {p => (
-              <input
-                {...p}
-                className="input"
-                type={type}
-                name={of === "name" ? "username" : of}
-                autoComplete={fill}
-                required
-                minLength={ask === "new-password" ? 8 : undefined}
-                value={asked[of]}
-                onChange={e => setAsked({ ...asked, [of]: e.target.value })}
-              />
-            )}
+            {p => {
+              const secret = type === "password";
+              const input = (
+                <input
+                  {...p}
+                  className="input"
+                  type={secret && seen ? "text" : type}
+                  name={of === "name" ? "username" : of}
+                  autoComplete={fill}
+                  required
+                  minLength={ask === "new-password" ? 8 : undefined}
+                  value={asked[of]}
+                  onChange={e => setAsked({ ...asked, [of]: e.target.value })}
+                />
+              );
+              if (!secret) return input;
+              const act = seen ? "Hide the password" : "Show the password";
+              return (
+                <div className="secret">
+                  {input}
+                  <Button icon aria-label={act} title={act} onClick={() => setSeen(!seen)}>
+                    {seen ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </Button>
+                </div>
+              );
+            }}
           </Field>
         );
       })}

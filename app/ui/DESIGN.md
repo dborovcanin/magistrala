@@ -1,42 +1,48 @@
 # Design
 
 For operators who run a fleet of devices all day: find a device, see what it
-sends, connect it, share it. Dense, calm, quick. The values are in
-`src/theme.css`, and nowhere else: change them there or in Studio.
+sends, connect it, share it. It looks as Magistrala always did: a navy menu, a
+white page, pale blue behind dashboards. The values are in `src/theme.css`, and
+nowhere else: change them there or in Studio.
 
 ## Colours
 
-| Variable                  | For                                                                                               |
-| ------------------------- | ------------------------------------------------------------------------------------------------- |
-| `--look-primary`          | what people act on: the main button, links, focus, the chosen tab. The menu is a dark shade of it |
-| `--look-accent`           | the dot in the mark; nothing else yet                                                             |
-| `--look-background`       | the page behind the cards                                                                         |
-| `--look-text`             | text; softer text, lines and quiet badges are shades of it                                        |
-| `--good` `--warn` `--bad` | states only, always with a word beside the colour                                                 |
-| `--line-1` … `--line-8`   | lines of a chart, in this order. A device keeps its colour when others are hidden                 |
+| Variable                  | For                                                                                                                                                                                     |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--look-primary`          | the menu, the card for signing in, and what people act on: main buttons, links, focus                                                                                                   |
+| `--look-accent`           | what is well: the shield of something enabled, and what says that something was done                                                                                                    |
+| `--look-background`       | the page                                                                                                                                                                                |
+| `--look-text`             | text; softer text and lines are shades of it                                                                                                                                            |
+| `--pale`                  | behind the charts of a dashboard, and below the pointer                                                                                                                                 |
+| `--on` `--off`            | the shield of a state, always with a word beside it                                                                                                                                     |
+| `--good` `--warn` `--bad` | words and notes: done, take care, went wrong                                                                                                                                            |
+| `--line-1` … `--line-8`   | lines of a chart, in this order. A device keeps its colour when others are hidden. They can be told apart by the colour-blind, which the old ones could not: check before changing them |
 
-`--act`, `--surface`, `--ink`, `--line`, `--hover` and `--chosen` are what the
-screens use. They follow from the main values with `color-mix()`, and have
-their own values for dark colours, which a person turns on in the menu under
-their name, or in their system.
+`--act`, `--link`, `--surface`, `--ink`, `--line`, `--hover` and `--chosen` are
+what the screens use. They follow from the main values with `color-mix()`, and
+have their own values for dark colours, which a person turns on in the menu
+under their name, or in their system.
 
 ## Type and space
 
 - `--look-heading` for headings, `--look-body` for the rest, `--mono` for
   serials, topics and what is copied into a terminal.
-- Sizes: `--text-s` for headings of columns, badges and hints, `--text-m` for
-  everything, `--text-l` for the title of a card, `--text-xl` for the page.
+- Sizes: `--text-s` for badges and hints, `--text-m` for everything, `--text-l`
+  for the title of a card, `--text-xl` for the page.
 - Numbers in columns are `.num`, so that digits stand below each other.
 - Space comes in quarters of a rem: 0.5 between controls, 1 between cards.
-- Corners are `--look-radius`; cards are a little rounder, badges are pills.
+- Corners are `--look-radius`; cards are `--round`, a little rounder.
 
 ## Parts
 
-All are in `src/ui`.
+All are in `src/ui`, but for the menu and the bar, in `src/shell.tsx`.
 
-- **Screen**: the title, what it belongs to above it, actions at the right.
-  At most one is the main one (`look="main"`), for the usual next step.
-  Deleting is in the menu with the dots, and asks first.
+- **Menu**: the workspace on top, then places in groups. The button in the bar
+  makes it thin, which is remembered. On a phone it slides over the page.
+- **Bar**: where one is, by name and never by id, and who is signed in.
+- **Screen**: the title and actions at the right. At most one is the main one
+  (`look="main"`), for the usual next step. Deleting is in the menu with the
+  dots, and asks first.
 - **RecordList**: a table with the search box and filters above it. The name
   leads to the record. More rows load while scrolling. Columns marked `extra`
   are left out on a phone.
@@ -47,11 +53,13 @@ All are in `src/ui`.
   was tried.
 - **Part**: the records that belong to the one on the page, added to and taken
   from in place.
-- **Badge**: a state has a dot and a colour. Tags and kinds have neither.
+- **State**: a shield in colour and a soft word. **Badge**: tags and kinds, a
+  word with a thin border; filled for the tags of the dashboard one looks at.
 - **Empty**: says what would be here, and how to get it there if the person
   can. Inside a card it is one sentence.
 - **Chart**: one measurement for each chart, a line for each device, at most
   eight. Never two scales. The same data is always there as a table.
+- **Door**: signing in and what belongs to it, a navy card on the page.
 
 ## Do
 

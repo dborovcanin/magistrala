@@ -3,40 +3,72 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Building2,
-  ChartLine,
+  Boxes,
   Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronsUpDown,
+  ClipboardList,
   Cpu,
   KeyRound,
+  LayoutDashboard,
   LogOut,
   Moon,
+  PanelLeft,
   Plus,
+  Radio,
   RadioTower,
+  Settings2,
   Sun,
-  User,
   Users,
+  UsersRound,
 } from "lucide-react";
-import { type ReactNode, Suspense, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 import * as atom from "./api/atom";
-import { type Need, useApp, useTo } from "./lib/app";
+import { type Need, To, useApp, useTo } from "./lib/app";
 import { NewWorkspace, useMayCreateWorkspace } from "./screens/start";
 import { Button, Dialog, Field, Menu, Problem, useToast } from "./ui/kit";
-import { Waiting } from "./ui/screen";
+import { Trail, Waiting } from "./ui/screen";
 
-const PLACES: { path: string; name: string; icon: typeof Cpu; need?: Need; also: RegExp }[] = [
-  { path: "/devices", name: "Devices", icon: Cpu, also: /device|group|gateway-link|setup/ },
-  { path: "/channels", name: "Channels", icon: RadioTower, also: /channel/ },
-  { path: "/dashboards", name: "Dashboards", icon: ChartLine, also: /dashboard/ },
-  { path: "/people", name: "People", icon: Users, need: "admin", also: /people|team/ },
-  { path: "/teams", name: "Teams", icon: Users, need: "operator", also: /team/ },
+/** `at`: the first part of the address of every screen that belongs to it. */
+type Place = { path: string; name: string; icon: typeof Cpu; need?: Need; at: RegExp };
+const MENU: { name?: string; places: Place[]; under?: Place[] }[] = [
+  { places: [{ path: "/dashboards", name: "Dashboards", icon: LayoutDashboard, at: /dashboard/ }] },
+  {
+    name: "Workspace management",
+    places: [
+      { path: "/people", name: "People", icon: Users, need: "admin", at: /people/ },
+      { path: "/teams", name: "Teams", icon: UsersRound, need: "operator", at: /team/ },
+    ],
+  },
+  {
+    name: "Operations",
+    places: [
+      { path: "/groups", name: "Groups", icon: Boxes, at: /group/ },
+      { path: "/channels", name: "Channels", icon: Radio, at: /channel/ },
+    ],
+    under: [
+      { path: "/devices", name: "Devices", icon: Cpu, at: /device(?!-type)|gateway-link/ },
+      { path: "/device-types", name: "Device types", icon: ClipboardList, at: /device-type/ },
+      { path: "/setup", name: "First settings", icon: RadioTower, need: "operator", at: /setup/ },
+    ],
+  },
 ];
+const PLACES = MENU.flatMap(g => [...g.places, ...(g.under ?? [])]);
+
+const phone = matchMedia("(max-width: 45rem)");
+const roleName = (is: (need: Need) => boolean) =>
+  is("admin") ? "Admin" : is("operator") ? "Operator" : is("viewer") ? "Viewer" : "Guest";
 
 export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut: () => void }) {
   const { is, me, workspace, workspaces, switchTo } = useApp();
   const to = useTo();
-  const at = useLocation().pathname.split("/")[1] ?? "";
+  const path = useLocation().pathname;
   const [asks, setAsks] = useState<"password" | "workspace">();
+  const [thin, setThin] = useState(() => localStorage.getItem("menu") === "thin");
+  const [open, setOpen] = useState(false);
+  const [end, setEnd] = useState<HTMLElement | null>(null);
   const person = useQuery({
     queryKey: ["entity", me],
     queryFn: ({ signal }) => atom.entity(me, { signal }),
@@ -44,52 +76,129 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
   });
   // Whoever was made in a workspace is bound to it, and could not use another.
   const mayCreate = useMayCreateWorkspace(person.data?.tenant_id === null);
-  const places = PLACES.filter(p => is(p.need ?? "member") && !(p.path === "/teams" && is("admin")));
+  const name = person.data?.name ?? "You";
+
+  // On a phone, the menu is gone once they went somewhere.
+  useEffect(() => setOpen(false), [path]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [open]);
+
+  const may = (p: Place) => is(p.need ?? "member");
+  const here = PLACES.find(p => p.at.test(path.split("/")[1] ?? "") && may(p));
+  const trail = useMemo(() => ({ end, place: here?.path }), [end, here]);
+  const link = (p: Place) => (
+    <NavLink
+      key={p.path}
+      to={to(p.path)}
+      className={p === here ? "on" : ""}
+      title={thin ? p.name : undefined}
+      aria-label={thin ? p.name : undefined}
+    >
+      <p.icon /> <span className="cut">{p.name}</span>
+    </NavLink>
+  );
   return (
-    <div className="shell">
-      <header className="menu">
-        <div className="brand">
-          <img src="/icon.svg" alt="" /> <span className="cut extra">Magistrala</span>
-        </div>
-        <nav aria-label="Main">
-          {places.map(p => (
-            <NavLink key={p.path} to={to(p.path)} className={p.also.test(at) ? "on" : ""}>
-              <p.icon size={17} /> {p.name}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="foot">
-          {(workspaces.length > 1 || mayCreate) && (
-            <Menu
-              label="Workspace"
-              side="left up"
-              className="place"
-              button={
-                <>
-                  <Building2 size={17} /> <span className="cut">{workspace.name}</span>
-                </>
-              }
-            >
-              {workspaces.map(w => (
-                <button type="button" key={w.id} onClick={() => switchTo(w.id)}>
-                  <span className="grow">{w.name}</span>
-                  {w.id === workspace.id && <Check size={14} />}
-                </button>
-              ))}
-              {mayCreate && (
-                <button type="button" onClick={() => setAsks("workspace")}>
-                  <Plus size={14} /> New workspace
-                </button>
-              )}
-            </Menu>
-          )}
+    <div className={`shell ${thin ? "thin" : ""} ${open ? "open" : ""}`}>
+      <aside className="menu" id="menu">
+        <To className="brand" to="/">
+          <img src="/logo.svg" alt="Magistrala" />
+        </To>
+        {workspaces.length > 1 || mayCreate ? (
           <Menu
-            label="You"
-            side="left up"
-            className="who"
+            label="Workspace"
+            side="full"
+            look="switcher"
             button={
               <>
-                <User size={17} /> <span className="cut">{person.data?.name ?? "You"}</span>
+                <span className="cut">{workspace.name}</span> <ChevronsUpDown size={16} />
+              </>
+            }
+          >
+            {workspaces.map(w => (
+              <button type="button" key={w.id} onClick={() => switchTo(w.id)}>
+                <span className="grow">{w.name}</span>
+                {w.id === workspace.id && <Check size={14} />}
+              </button>
+            ))}
+            {mayCreate && (
+              <button type="button" onClick={() => setAsks("workspace")}>
+                <Plus size={14} /> New workspace
+              </button>
+            )}
+          </Menu>
+        ) : (
+          <div className="switcher">
+            <span className="cut">{workspace.name}</span>
+          </div>
+        )}
+        <nav aria-label="Main">
+          {MENU.map(
+            g =>
+              (g.under || g.places.some(may)) && (
+                <div className="group" key={g.name ?? ""}>
+                  {g.name && <p>{g.name}</p>}
+                  {g.places.filter(may).map(link)}
+                  {g.under && (
+                    <details open>
+                      <summary title={thin ? "Device management" : undefined}>
+                        <Settings2 /> <span className="cut">Device management</span> <ChevronDown />
+                      </summary>
+                      <div className="under">{g.under.filter(may).map(link)}</div>
+                    </details>
+                  )}
+                </div>
+              ),
+          )}
+        </nav>
+      </aside>
+      {open && (
+        <button type="button" className="shade" aria-label="Close the menu" onClick={() => setOpen(false)} />
+      )}
+      <div className="work">
+        <header className="bar">
+          <Button
+            look="quiet"
+            icon
+            aria-label="Menu"
+            aria-controls="menu"
+            title="Menu"
+            onClick={() => {
+              if (phone.matches) return setOpen(!open);
+              localStorage.setItem("menu", thin ? "" : "thin");
+              setThin(!thin);
+            }}
+          >
+            <PanelLeft size={16} />
+          </Button>
+          <nav className="crumbs" aria-label="Where you are">
+            <To to="/" className="extra">
+              {workspace.name}
+            </To>
+            {here && (
+              <>
+                <ChevronRight size={14} className="extra" />
+                {here.path === path ? (
+                  <span aria-current="page">{here.name}</span>
+                ) : (
+                  <To to={here.path}>{here.name}</To>
+                )}
+              </>
+            )}
+            <span ref={setEnd} style={{ display: "contents" }} />
+          </nav>
+          <Menu
+            label="You"
+            look="you"
+            button={
+              <>
+                <span className="extra">
+                  <b>{name}</b> <small>{roleName(is)}</small>
+                </span>
+                <span className="initial">{name.slice(0, 1)}</span>
               </>
             }
           >
@@ -101,10 +210,12 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
               <LogOut size={14} /> Sign out
             </button>
           </Menu>
+        </header>
+        <div className="main">
+          <Trail value={trail}>
+            <Suspense fallback={<Waiting />}>{children}</Suspense>
+          </Trail>
         </div>
-      </header>
-      <div className="main">
-        <Suspense fallback={<Waiting />}>{children}</Suspense>
       </div>
       {asks === "password" && <Password onClose={() => setAsks(undefined)} />}
       {asks === "workspace" && (

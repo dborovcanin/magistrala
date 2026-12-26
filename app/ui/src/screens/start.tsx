@@ -39,7 +39,7 @@ export function WorkspaceForm({ onMade }: { onMade: (id: string) => void }) {
           const session = await atom.session();
           if (session.session) await atom.addMember(id, session.session.entityId, ["admin"]);
           // They can be made by hand too: the workspace is there without them.
-          if (types) await addTypes(id).catch(() => say("The device types could not all be added"));
+          if (types) await addTypes(id).catch(() => say("The device types could not all be added", true));
           await client.invalidateQueries({ queryKey: ["workspaces"] });
           onMade(id);
         } catch (e) {
@@ -99,7 +99,7 @@ export function NewWorkspace({ onMade, onClose }: { onMade: (id: string) => void
 export function Nowhere({ onMade, onSignOut }: { onMade: (id: string) => void; onSignOut: () => void }) {
   const may = useMayCreateWorkspace();
   return (
-    <Door id="none" title="Start" brand={may ? "Make your first workspace" : undefined} wide>
+    <Door id="none" title="Start" heading={may ? "Make your first workspace" : ""}>
       {may ? (
         <WorkspaceForm onMade={onMade} />
       ) : (

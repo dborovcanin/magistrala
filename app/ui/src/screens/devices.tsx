@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQuery } from "@tanstack/react-query";
-import { Ellipsis, KeyRound, Plus, Power, RadioTower, Trash2 } from "lucide-react";
+import { CirclePlus, Ellipsis, KeyRound, Plus, Power, RadioTower, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useParams } from "react-router";
 import * as atom from "../api/atom";
@@ -32,13 +32,6 @@ import { Readings } from "../ui/readings";
 import { Loaded, Screen } from "../ui/screen";
 import { ShareButton } from "../ui/share";
 import { Connect } from "./connect";
-
-export const FLEET: [string, string, ("operator" | "member")?][] = [
-  ["/devices", "Devices"],
-  ["/groups", "Groups"],
-  ["/device-types", "Types"],
-  ["/setup", "First settings", "operator"],
-];
 
 /** "Water Meter 2", for every version of every type. */
 export function useTypeNames() {
@@ -77,7 +70,7 @@ export function Devices() {
       field: "isGateway",
       title: "Kind",
       extra: true,
-      show: d => (d.isGateway ? <Badge plain>Gateway</Badge> : <span className="soft">Device</span>),
+      show: d => (d.isGateway ? <Badge>Gateway</Badge> : <span className="soft">Device</span>),
     },
     { field: "status", title: "State", show: d => <State of={d.status} /> },
     { field: "tags", title: "Tags", extra: true, show: d => <Tags of={d.tags} /> },
@@ -86,11 +79,10 @@ export function Devices() {
     <Screen
       id="devices"
       title="Devices"
-      sections={FLEET}
       actions={
         is("admin") && (
           <To className={buttonClass({ look: "main" })} to="/add-device">
-            <Plus size={15} /> Add device
+            <CirclePlus size={16} /> Add device
           </To>
         )
       }
@@ -179,7 +171,7 @@ export function Device() {
                 )}
                 {d.isGateway && (
                   <span data-field="isGateway">
-                    <Badge plain>
+                    <Badge>
                       <RadioTower size={12} /> Gateway
                     </Badge>
                   </span>
