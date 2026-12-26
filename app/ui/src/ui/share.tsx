@@ -37,12 +37,30 @@ const WAYS: Partial<Record<atom.Model, Way[]>> = {
   ],
 };
 
-export function ShareButton({ model, id, name }: { model: atom.Model; id: string; name: string }) {
+export function ShareButton({
+  model,
+  id,
+  name,
+  icon,
+}: {
+  model: atom.Model;
+  id: string;
+  name: string;
+  /** Only the picture. */
+  icon?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button data-action="share" onClick={() => setOpen(true)}>
-        <Share2 size={15} /> Share
+      <Button
+        data-action="share"
+        icon={icon}
+        look={icon ? "quiet" : undefined}
+        aria-label={icon ? "Share" : undefined}
+        title={icon ? "Share" : undefined}
+        onClick={() => setOpen(true)}
+      >
+        <Share2 size={16} /> {!icon && "Share"}
       </Button>
       {open && <Sharing model={model} id={id} name={name} onClose={() => setOpen(false)} />}
     </>

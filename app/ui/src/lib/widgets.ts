@@ -3,16 +3,20 @@
 
 // What a dashboard keeps of its charts, in its layout.
 
-export const KINDS = {
-  line: "Lines over time",
-  bar: "Bars, latest of each device",
-  value: "One number",
-  gauge: "Gauge",
-  table: "Table",
-} as const;
-export type WidgetKind = keyof typeof KINDS;
+import { type Box, COLUMNS, room, settle } from "./grid";
 
-export interface Widget {
+export type WidgetKind = "line" | "bar" | "value" | "gauge" | "table";
+
+/** How wide and high a new one is, and how small it may be made. */
+export const SIZES: Record<WidgetKind, { w: number; h: number; least: [w: number, h: number] }> = {
+  line: { w: 6, h: 5, least: [3, 3] },
+  bar: { w: 6, h: 5, least: [3, 3] },
+  value: { w: 3, h: 4, least: [2, 2] },
+  gauge: { w: 3, h: 4, least: [2, 3] },
+  table: { w: 6, h: 5, least: [3, 3] },
+};
+
+export interface Widget extends Partial<Box> {
   type: WidgetKind;
   title?: string;
   /** Id or route. */
@@ -23,20 +27,45 @@ export interface Widget {
   /** Of a gauge. */
   min?: number;
   max?: number;
-  /** Of twelve columns. */
-  width?: 3 | 6 | 12;
+  /** Of twelve columns, where it has no place yet. */
+  width?: number;
 }
 
-export function widgetsOf(layout: unknown): Widget[] {
+function parsed(layout: unknown): { widgets?: unknown } {
   try {
     const value = typeof layout === "string" ? JSON.parse(layout) : layout;
-    return Array.isArray(value?.widgets) ? value.widgets.filter((w: Widget) => w?.type in KINDS) : [];
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
   } catch {
-    return [];
+    return {};
   }
 }
+const known = (w: Widget | null) => Boolean(w && Object.hasOwn(SIZES, w.type));
+const all = (layout: unknown): Widget[] => {
+  const { widgets } = parsed(layout);
+  return Array.isArray(widgets) ? widgets : [];
+};
 
-export const widthOf = (w: Widget) => w.width ?? (w.type === "value" || w.type === "gauge" ? 3 : 6);
+export const widgetsOf = (layout: unknown) => all(layout).filter(known);
+
+/** The layout with these charts in it. What other programs keep there stays. */
+export const layoutWith = (layout: unknown, widgets: Widget[]) => ({
+  ...parsed(layout),
+  widgets: [...widgets, ...all(layout).filter(w => !known(w))],
+});
+
+const whole = (n: unknown, least: number) => Number.isInteger(n) && (n as number) >= least;
+
+/** Where each is. Those without a place get one after another, in the first room there is. */
+export function placed(widgets: Widget[]): Box[] {
+  const boxes: Box[] = [];
+  for (const { type, x, y, w, h, width } of widgets) {
+    const size = SIZES[type];
+    const has = whole(x, 0) && whole(y, 0) && whole(w, 1) && whole(h, 1) && Number(x) + Number(w) <= COLUMNS;
+    const wide = width ?? (widgets.length === 1 ? COLUMNS : size.w);
+    boxes.push(has ? ({ x, y, w, h } as Box) : room(boxes, Math.min(COLUMNS, Math.max(1, wide)), size.h));
+  }
+  return settle(boxes);
+}
 
 /** The next round number, for the end of a scale: 3.2 gives 5, 72 gives 100. */
 export function roundUp(value: number): number {

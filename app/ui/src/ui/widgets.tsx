@@ -3,8 +3,8 @@
 
 // The charts of a dashboard, and choosing them.
 
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
-import { useMemo } from "react";
+import { ChartColumn, ChartLine, CircleGauge, Hash, Table2 } from "lucide-react";
+import { memo, useMemo, useState } from "react";
 import * as msg from "../api/messages";
 import { To, useRecords } from "../lib/app";
 import { MOST_LINES } from "../lib/colours";
@@ -18,10 +18,21 @@ import {
   useFull,
   useMessages,
 } from "../lib/messages";
-import { KINDS, roundUp, type Widget, type WidgetKind, widthOf } from "../lib/widgets";
+import { roundUp, type Widget, type WidgetKind } from "../lib/widgets";
 import { Chart, figure, said } from "./chart";
-import { Ago, Button, Empty } from "./kit";
+import { Ago, Button, Dialog, Empty, Field } from "./kit";
 import { Picker } from "./picker";
+
+export const KINDS: Record<WidgetKind, { name: string; about: string; icon: typeof Hash }> = {
+  line: { name: "Line chart", about: "Values over time", icon: ChartLine },
+  bar: { name: "Bar chart", about: "The latest of each device", icon: ChartColumn },
+  value: { name: "Value", about: "One number, the latest", icon: Hash },
+  gauge: { name: "Gauge", about: "The latest, on a scale", icon: CircleGauge },
+  table: { name: "Table", about: "The latest of everything", icon: Table2 },
+};
+
+export const titleOf = (w: Widget, channel?: string | null) =>
+  w.title || (w.measurement ? label(w.measurement) : (channel ?? KINDS[w.type].name));
 
 /** Finds channels by id or route, all of a page in one question. */
 export function useChannels(named: string[]) {
@@ -48,19 +59,17 @@ export function useChannels(named: string[]) {
 
 const MOST_BARS = 12;
 
-export function WidgetView({
+/** Drawn again only for something new: not while others are dragged past it. */
+export const WidgetView = memo(function WidgetView({
   widget: w,
   channel,
   span,
   now,
-  alone,
 }: {
   widget: Widget;
   channel?: { id: string; name?: string | null };
   span: Span;
   now: number;
-  /** There are no others, so it may have all the room. */
-  alone?: boolean;
 }) {
   const recent = useMessages(channel?.id, span, now, about(w.device));
   const range = useMemo(() => rangeOf(span, now), [span, now]);
@@ -74,19 +83,23 @@ export function WidgetView({
   const drawn = all.slice(0, MOST_LINES);
   const full = useFull(channel?.id ?? "", drawn, range, cut && w.type === "line");
   const name = useDeviceNames(all.map(l => l.device));
-  const title = w.title || (w.measurement ? label(w.measurement) : (channel?.name ?? "Messages"));
+  const title = titleOf(w, channel?.name);
   const unit = all[0]?.unit;
   const room = w.type === "line" ? MOST_LINES : w.type === "bar" ? MOST_BARS : all.length;
 
+  const latest = all
+    .map(l => ({ line: l, last: l.points.at(-1) as msg.Point }))
+    .sort((a, b) => b.last[1] - a.last[1]);
+  const newest = latest.reduce<(typeof latest)[0] | undefined>(
+    (a, b) => (a && a.last[0] >= b.last[0] ? a : b),
+    undefined,
+  );
+
   const inside = () => {
     if (!channel) return <Empty tight title="Its channel isn't there, or isn't shared with you." />;
-    if (recent.isPending) return <span className="wait" style={{ height: "8rem" }} />;
+    if (recent.isPending) return <span className="wait" style={{ height: "100%" }} />;
     if (recent.error) return <Empty tight title="Its messages can't be loaded now." />;
-    if (!all.length) return <Empty tight title="No messages in this time." />;
-    const latest = all
-      .map(l => ({ line: l, last: l.points.at(-1) as msg.Point }))
-      .sort((a, b) => b.last[1] - a.last[1]);
-    const newest = latest.reduce((a, b) => (b.last[0] > a.last[0] ? b : a));
+    if (!newest) return <Empty tight title="No messages in this time." />;
     switch (w.type) {
       case "line":
         return (
@@ -96,7 +109,6 @@ export function WidgetView({
             onoff={all[0]?.onoff}
             lines={full.map((l, i) => ({ key: l.key, name: name(l.device), place: i, points: l.points }))}
             range={range}
-            height={220}
             old={recent.isPlaceholderData}
           />
         );
@@ -118,40 +130,28 @@ export function WidgetView({
       }
       case "value":
         return (
-          <>
+          <div className="inside middle">
+            <p>
+              <b>{name(newest.line.device)}</b>
+              <br />
+              <span className="soft">
+                <Ago at={newest.last[0]} />
+              </span>
+            </p>
             <p className="figure num">
               {said(newest.last[1], newest.line.onoff)} <small className="soft">{unit}</small>
             </p>
-            <p className="soft">
-              {name(newest.line.device)}, <Ago at={newest.last[0]} />
-            </p>
-          </>
+          </div>
         );
       case "gauge": {
         const values = newest.line.points.map(p => p[1]);
         const min = w.min ?? Math.min(0, ...values);
         const max = w.max ?? (unit === "%" ? 100 : roundUp(Math.max(...values)));
-        const part = Math.min(1, Math.max(0, (newest.last[1] - min) / (max - min || 1)));
-        return (
-          <>
-            <p className="figure num">
-              {figure(newest.last[1])} <small className="soft">{unit}</small>
-            </p>
-            <meter className="gone" min={min} max={max} value={newest.last[1]} aria-label={title} />
-            <span className="bar-of tall" aria-hidden="true">
-              <i style={{ width: `${part * 100}%` }} />
-            </span>
-            <p className="row soft num" style={{ justifyContent: "space-between" }}>
-              <span>{figure(min)}</span>
-              <span>{name(newest.line.device)}</span>
-              <span>{figure(max)}</span>
-            </p>
-          </>
-        );
+        return <Arc title={title} value={newest.last[1]} min={min} max={max} unit={unit} />;
       }
       case "table":
         return (
-          <div className="table" style={{ maxHeight: "18rem", overflowY: "auto" }}>
+          <div className="table">
             <table>
               <thead>
                 <tr>
@@ -180,161 +180,206 @@ export function WidgetView({
         );
     }
   };
+  // Longer than their place, perhaps: then the keys scroll them.
+  const scrolls = (w.type === "bar" || w.type === "table") && {
+    role: "region",
+    tabIndex: 0,
+    "aria-label": title,
+  };
   return (
-    <section className={`card w${alone && !w.width ? 12 : widthOf(w)}`}>
-      <div className="in stack" style={{ gap: "0.5rem" }}>
-        {(w.type !== "line" || !all.length) && (
-          <div className="row">
-            <h3 className="grow">{title}</h3>
-            {w.type === "bar" && unit && <span className="soft">{unit}</span>}
-          </div>
-        )}
-        {inside()}
-        {channel && (
-          <p className="soft from">
-            {all.length > room && `${room} of ${all.length} shown, `}
-            <To to={`/channel/${channel.id}`}>{channel.name}</To>
-            {recent.data?.sample && ", sample data"}
-          </p>
-        )}
-      </div>
+    <section className="card widget">
+      {(w.type !== "line" || !all.length) && (
+        <h3>
+          <span className="cut">{title}</span>
+          {w.type === "bar" && unit && <span className="soft">{unit}</span>}
+        </h3>
+      )}
+      {w.type === "value" && newest ? (
+        inside()
+      ) : (
+        <div className="inside" {...scrolls}>
+          {inside()}
+        </div>
+      )}
+      {channel && (
+        <p className="soft from cut">
+          {all.length > room && `${room} of ${all.length} shown, `}
+          {w.type === "gauge" && newest && `${name(newest.line.device)}, `}
+          <To to={`/channel/${channel.id}`}>{channel.name}</To>
+          {recent.data?.sample && ", sample data"}
+        </p>
+      )}
     </section>
+  );
+});
+
+/** Three quarters of a circle, filled as far as the value is on the scale. */
+function Arc(p: { title: string; value: number; min: number; max: number; unit?: string }) {
+  const part = Math.min(1, Math.max(0, (p.value - p.min) / (p.max - p.min || 1)));
+  const arc = "M21.7 78.3A40 40 0 1 1 78.3 78.3";
+  return (
+    <svg className="arc" viewBox="0 0 100 92" role="img">
+      <title>{`${p.title}: ${figure(p.value)} ${p.unit ?? ""}, from ${figure(p.min)} to ${figure(p.max)}`}</title>
+      <path d={arc} style={{ stroke: "var(--line)" }} />
+      <path
+        d={arc}
+        pathLength={100}
+        strokeDasharray={`${part * 100} 200`}
+        style={{ stroke: "var(--link)" }}
+      />
+      <text x={50} y={55}>
+        {figure(p.value)}
+      </text>
+      <text x={50} y={67} className="soft">
+        {p.unit}
+      </text>
+      <text x={22} y={91} className="soft">
+        {figure(p.min)}
+      </text>
+      <text x={78} y={91} className="soft">
+        {figure(p.max)}
+      </text>
+    </svg>
   );
 }
 
-export function WidgetEditor({ value, onChange }: { value: Widget[]; onChange: (value: Widget[]) => void }) {
-  const channels = useChannels(value.map(w => w.channel));
-  const set = (i: number, change: Partial<Widget>) =>
-    onChange(value.map((w, n) => (n === i ? { ...w, ...change } : w)));
-  const swap = (i: number, by: number) => {
-    const next = [...value];
-    const [one] = next.splice(i, 1);
-    if (one) next.splice(i + by, 0, one);
-    onChange(next);
-  };
+/** Adds a chart, or changes one. */
+export function WidgetDialog({
+  widget,
+  title,
+  channel: same,
+  onDone,
+  onClose,
+}: {
+  widget?: Widget;
+  /** Of the one that is changed. */
+  title?: string;
+  /** What a new one starts with. */
+  channel?: string;
+  onDone: (widget: Widget) => void;
+  onClose: () => void;
+}) {
+  const [now, setNow] = useState(widget);
+  const channels = useChannels([now?.channel ?? ""]);
+  const channel = channels.of(now?.channel ?? "");
+  const set = (change: Partial<Widget>) => setNow(w => w && { ...w, ...change });
+  if (!now)
+    return (
+      <Dialog title="Add a chart" wide onClose={onClose}>
+        <div className="kinds">
+          {(Object.keys(KINDS) as WidgetKind[]).map(type => {
+            const { name, about, icon: Icon } = KINDS[type];
+            return (
+              <Button key={type} onClick={() => setNow({ type, channel: same ?? "" })}>
+                <Icon size={24} />
+                <span style={{ textAlign: "start" }}>
+                  {name}
+                  <br />
+                  <small className="soft">{about}</small>
+                </span>
+              </Button>
+            );
+          })}
+        </div>
+      </Dialog>
+    );
   return (
-    <div className="field" data-field="layout">
-      <span className="label">Charts</span>
-      {value.map((w, i) => {
-        const channel = channels.of(w.channel);
-        return (
-          <fieldset className="card widget-form" key={i} aria-label={`Chart ${i + 1}`}>
-            <div className="row">
+    <Dialog title={widget ? `Change ${title}` : `Add: ${KINDS[now.type].name}`} wide onClose={onClose}>
+      <form
+        className="form"
+        onSubmit={e => {
+          e.preventDefault();
+          onDone(now);
+        }}
+      >
+        <div className="two">
+          <Field label="Shown as">
+            {p => (
               <select
+                {...p}
                 className="input"
-                style={{ width: "auto" }}
-                aria-label="Shown as"
-                value={w.type}
-                onChange={e => set(i, { type: e.target.value as WidgetKind, width: undefined })}
+                value={now.type}
+                onChange={e => set({ type: e.target.value as WidgetKind })}
               >
-                {Object.entries(KINDS).map(([key, text]) => (
+                {Object.entries(KINDS).map(([key, { name, about }]) => (
                   <option key={key} value={key}>
-                    {text}
+                    {name}: {about.toLowerCase()}
                   </option>
                 ))}
               </select>
-              <select
+            )}
+          </Field>
+          <Field label="Title (optional)">
+            {p => (
+              <input
+                {...p}
                 className="input"
-                style={{ width: "auto" }}
-                aria-label="Width"
-                value={widthOf(w)}
-                onChange={e => set(i, { width: Number(e.target.value) as Widget["width"] })}
-              >
-                <option value={3}>A quarter</option>
-                <option value={6}>Half</option>
-                <option value={12}>Full width</option>
-              </select>
-              <span className="grow" />
-              <Button
-                small
-                icon
-                look="quiet"
-                aria-label="Move up"
-                disabled={i === 0}
-                onClick={() => swap(i, -1)}
-              >
-                <ArrowUp size={14} />
-              </Button>
-              <Button
-                small
-                icon
-                look="quiet"
-                aria-label="Move down"
-                disabled={i === value.length - 1}
-                onClick={() => swap(i, 1)}
-              >
-                <ArrowDown size={14} />
-              </Button>
-              <Button
-                small
-                icon
-                look="quiet"
-                aria-label="Remove chart"
-                onClick={() => onChange(value.filter((_, n) => n !== i))}
-              >
-                <Trash2 size={14} />
-              </Button>
-            </div>
-            <div className="two">
+                value={now.title ?? ""}
+                onChange={e => set({ title: e.target.value || undefined })}
+              />
+            )}
+          </Field>
+          <Field label="Channel">
+            {p => (
               <Picker
+                {...p}
                 kind="channel"
-                aria-label="Channel"
-                placeholder="Channel"
                 value={
-                  w.channel
+                  now.channel
                     ? {
-                        id: w.channel,
+                        id: now.channel,
                         name: channel?.name ?? (channels.ready ? "A channel you can't see" : ""),
                       }
                     : null
                 }
-                onChange={o => set(i, { channel: o?.id ?? "", measurement: undefined })}
+                onChange={o => set({ channel: o?.id ?? "", measurement: undefined, device: undefined })}
               />
+            )}
+          </Field>
+          <Field label="Measurement">
+            {p => (
               <Measurement
+                {...p}
                 channel={channel?.id}
-                value={w.measurement}
-                onChange={measurement => set(i, { measurement })}
+                value={now.measurement}
+                onChange={measurement => set({ measurement })}
               />
-              <input
-                className="input"
-                aria-label="Title"
-                placeholder="Title (optional)"
-                value={w.title ?? ""}
-                onChange={e => set(i, { title: e.target.value || undefined })}
-              />
-              {w.type === "gauge" && (
-                <div className="row" style={{ flexWrap: "nowrap" }}>
-                  <Edge label="Lowest" value={w.min} onChange={min => set(i, { min })} />
-                  <Edge label="Highest" value={w.max} onChange={max => set(i, { max })} />
-                </div>
-              )}
-            </div>
-          </fieldset>
-        );
-      })}
-      <div>
-        <Button
-          small
-          onClick={() => onChange([...value, { type: "line", channel: value.at(-1)?.channel ?? "" }])}
-        >
-          <Plus size={14} /> Add chart
-        </Button>
-      </div>
-    </div>
+            )}
+          </Field>
+          {now.type === "gauge" && (
+            <>
+              <Edge label="Lowest" value={now.min} onChange={min => set({ min })} />
+              <Edge label="Highest" value={now.max} onChange={max => set({ max })} />
+            </>
+          )}
+        </div>
+        <div className="row">
+          <Button type="submit" look="main" disabled={!now.channel}>
+            {widget ? "Change it" : "Add it"}
+          </Button>
+          <Button look="quiet" onClick={widget ? onClose : () => setNow(undefined)}>
+            {widget ? "Cancel" : "Back"}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 
 function Edge({ label, value, onChange }: { label: string; value?: number; onChange: (v?: number) => void }) {
   return (
-    <input
-      className="input"
-      type="number"
-      step="any"
-      aria-label={label}
-      placeholder={label}
-      value={value ?? ""}
-      onChange={e => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
-    />
+    <Field label={`${label} (optional)`}>
+      {p => (
+        <input
+          {...p}
+          className="input"
+          type="number"
+          step="any"
+          value={value ?? ""}
+          onChange={e => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
+        />
+      )}
+    </Field>
   );
 }
 
@@ -345,7 +390,9 @@ function Measurement({
   channel,
   value,
   onChange,
+  ...input
 }: {
+  id: string;
   channel?: string;
   value?: string;
   onChange: (v?: string) => void;
@@ -355,8 +402,8 @@ function Measurement({
   if (value && !names.includes(value)) names.push(value);
   return (
     <select
+      {...input}
       className="input"
-      aria-label="Measurement"
       value={value ?? ""}
       onChange={e => onChange(e.target.value || undefined)}
     >

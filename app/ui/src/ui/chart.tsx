@@ -47,7 +47,7 @@ export function Chart({
   onoff,
   lines,
   range,
-  height = 180,
+  height,
   old,
 }: {
   title: string;
@@ -56,6 +56,7 @@ export function Chart({
   onoff?: boolean;
   lines: ChartLine[];
   range: Range;
+  /** Without it, all there is around it. */
   height?: number;
   /** Newer data is on its way. */
   old?: boolean;
@@ -95,10 +96,10 @@ export function Chart({
       ticks: { show: false },
       border: { show: false },
     };
+    const size = () => ({ width: at.clientWidth || 300, height: height ?? (at.clientHeight || 180) });
     const plot = new uPlot(
       {
-        width: at.clientWidth || 300,
-        height,
+        ...size(),
         legend: { show: false },
         cursor: { y: false, points: { size: 9, width: 2 }, drag: { x: false, y: false } },
         scales: {
@@ -155,7 +156,7 @@ export function Chart({
       current.current.data,
       at,
     );
-    const sized = new ResizeObserver(() => plot.setSize({ width: at.clientWidth, height }));
+    const sized = new ResizeObserver(() => plot.setSize(size()));
     sized.observe(at);
     made.current = plot;
     return () => {
@@ -179,6 +180,7 @@ export function Chart({
       </figcaption>
       <div
         ref={box}
+        className="plot"
         role="img"
         aria-label={`${title}${unit ? ` in ${unit}` : ""} over time. The table has the values.`}
       />

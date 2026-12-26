@@ -4,8 +4,9 @@
 import { expect, it } from "vitest";
 import { written } from "../api/atom";
 import { query } from "../api/client";
+import { type Box, narrowed, room, settle } from "./grid";
 import { slotsIn } from "./template";
-import { roundUp, widgetsOf, widthOf } from "./widgets";
+import { layoutWith, placed, roundUp, type Widget, widgetsOf } from "./widgets";
 
 it("writes a query without what is not given", () => {
   expect(query({ a: 1, b: undefined, c: ["x", "y"], d: "" })).toBe("?a=1&c=x&c=y");
@@ -26,10 +27,75 @@ it("reads a layout, and passes over what it doesn't know", () => {
   expect(widgetsOf(null)).toEqual([]);
 });
 
-it("gives numbers less room than charts", () => {
-  expect(widthOf({ type: "value", channel: "a" })).toBe(3);
-  expect(widthOf({ type: "line", channel: "a" })).toBe(6);
-  expect(widthOf({ type: "value", channel: "a", width: 12 })).toBe(12);
+it("keeps what other programs have in a layout", () => {
+  const map = { type: "map", channel: "a" };
+  const line: Widget = { type: "line", channel: "telemetry" };
+  expect(layoutWith(JSON.stringify({ theirs: 1, widgets: [map, line] }), [])).toEqual({
+    theirs: 1,
+    widgets: [map],
+  });
+  expect(layoutWith("{", [line])).toEqual({ widgets: [line] });
+});
+
+const box = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h });
+
+it("gives charts without a place one after another", () => {
+  const of = (type: Widget["type"], more?: Partial<Widget>): Widget => ({ type, channel: "a", ...more });
+  expect(placed([of("value"), of("gauge"), of("line", { width: 6 }), of("bar"), of("table")])).toEqual([
+    box(0, 0, 3, 4),
+    box(3, 0, 3, 4),
+    box(6, 0, 6, 5),
+    box(0, 4, 6, 5),
+    box(6, 5, 6, 5),
+  ]);
+  // Alone, it has the whole width.
+  expect(placed([of("line")])).toEqual([box(0, 0, 12, 5)]);
+  expect(placed([of("line", box(2, 0, 4, 3)), of("line", { x: 9, y: 0, w: 9, h: 1 })])).toEqual([
+    box(2, 0, 4, 3),
+    box(6, 0, 6, 5),
+  ]);
+});
+
+it("leaves no empty rows, and puts no two in one place", () => {
+  expect(settle([box(0, 3, 6, 2), box(6, 1, 6, 2), box(0, 9, 12, 1)])).toEqual([
+    box(0, 0, 6, 2),
+    box(6, 0, 6, 2),
+    box(0, 2, 12, 1),
+  ]);
+  const settled = [box(0, 0, 3, 5), box(3, 0, 9, 2), box(3, 2, 9, 3)];
+  expect(settle(settled)).toEqual(settled);
+});
+
+it("changes places with another once halfway past it", () => {
+  const below = box(0, 4, 6, 4);
+  expect(settle([box(0, 3, 6, 4), below])).toEqual([box(0, 0, 6, 4), below]);
+  expect(settle([box(0, 5, 6, 4), below])).toEqual(
+    [below, box(0, 0, 6, 4)].map((b, i) => ({ ...b, y: i ? 0 : 4 })),
+  );
+});
+
+it("gives one that is moved up or aside the place it is put", () => {
+  const all = [box(6, 0, 6, 5), box(6, 0, 3, 4), box(9, 0, 3, 4)];
+  expect(settle(all, all, 0)).toEqual([box(6, 0, 6, 5), box(6, 5, 3, 4), box(9, 5, 3, 4)]);
+  const onto = [box(0, 0, 6, 8), box(0, 4, 6, 2)];
+  expect(settle(onto, onto, 1)).toEqual([box(0, 0, 6, 8), box(0, 8, 6, 2)]);
+});
+
+it("makes room for one that is made larger", () => {
+  const was = [box(0, 0, 3, 4), box(3, 0, 3, 4)];
+  expect(settle([box(0, 0, 5, 8), box(3, 0, 3, 4)], was)).toEqual([box(0, 0, 5, 8), box(3, 8, 3, 4)]);
+});
+
+it("puts one more where there is room, and all on fewer columns", () => {
+  const all = [box(0, 0, 6, 2), box(9, 0, 3, 2), box(0, 2, 12, 3)];
+  expect(room(all, 3, 2)).toEqual(box(6, 0, 3, 2));
+  expect(room(all, 4, 2)).toEqual(box(0, 5, 4, 2));
+  expect(narrowed(all, 1)).toEqual([box(0, 0, 1, 2), box(0, 2, 1, 2), box(0, 4, 1, 3)]);
+  expect(narrowed([box(0, 0, 3, 2), box(3, 0, 3, 2), box(6, 0, 6, 4)], 6)).toEqual([
+    box(0, 0, 3, 2),
+    box(3, 0, 3, 2),
+    box(0, 2, 6, 4),
+  ]);
 });
 
 it("writes JSON as text, and leaves the rest", () => {

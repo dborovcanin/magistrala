@@ -179,7 +179,7 @@ kind = "list"
 model = "Dashboard"
 roles = ["member", "admin", "operator", "viewer"]
 fields = ["name", "owner", "shared", "description", "tags", "updatedAt"]
-actions = { "create" = ["member", "admin", "operator", "viewer"], "search" = ["member", "admin", "operator", "viewer"] }
+actions = { "create" = ["member", "admin", "operator", "viewer"], "search" = ["member", "admin", "operator", "viewer"], "update" = ["member", "admin", "operator", "viewer"], "delete" = ["member", "admin", "operator", "viewer"] }
 
 [[screen]]
 id = "dashboard"
@@ -196,7 +196,7 @@ title = "New dashboard"
 kind = "create"
 model = "Dashboard"
 roles = ["member", "admin", "operator", "viewer"]
-fields = ["name", "description", "tags", "layout"]
+fields = ["name", "description", "tags"]
 preset = { "owner" = "caller" }
 
 [[screen]]
@@ -205,7 +205,7 @@ title = "Edit dashboard"
 kind = "edit"
 model = "Dashboard"
 roles = ["member", "admin", "operator", "viewer"]
-fields = ["name", "description", "tags", "shared", "layout"]
+fields = ["name", "description", "tags", "shared"]
 
 [[screen]]
 id = "teams"

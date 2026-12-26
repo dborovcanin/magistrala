@@ -143,7 +143,16 @@ export function Snippet({ text, what }: { text: string; what: string }) {
   );
 }
 
-export function Problem({ error, again }: { error: unknown; again?: () => void }) {
+export function Problem({
+  error,
+  again,
+  act = "Try again",
+}: {
+  error: unknown;
+  again?: () => void;
+  /** What `again` does. */
+  act?: string;
+}) {
   if (!error) return null;
   return (
     <div className="note bad" role="alert">
@@ -151,7 +160,7 @@ export function Problem({ error, again }: { error: unknown; again?: () => void }
       <span className="grow">{explain(error)}</span>
       {again && (
         <Button small onClick={again}>
-          Try again
+          {act}
         </Button>
       )}
     </div>

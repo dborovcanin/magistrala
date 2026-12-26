@@ -91,7 +91,10 @@ export async function update(tenant: string, model: Model, id: string, values: o
     await app<{ id: string }>("update", change);
   } catch (error) {
     if (revision !== undefined && error instanceof ApiError && error.status === 409)
-      throw new ApiError(409, "Somebody else changed it while you did. Load the page again to see it.");
+      throw new ApiError(
+        409,
+        "Somebody else changed it while you did. Load it again to see that, then make your change.",
+      );
     throw error;
   }
 }

@@ -45,7 +45,7 @@ All are in `src/ui`, but for the menu and the bar, in `src/shell.tsx`.
   dots, and asks first.
 - **RecordList**: a table with the search box and filters above it. The name
   leads to the record. More rows load while scrolling. Columns marked `extra`
-  are left out on a phone.
+  are left out on a phone. With `card` it is shown as cards, or as the table.
 - **A record's page**: at the left what people came for, such as its messages,
   and what it is connected to; its details in a narrow column at the right.
 - **RecordForm**: one column, labels above, "(optional)" where a field may
@@ -59,6 +59,9 @@ All are in `src/ui`, but for the menu and the bar, in `src/shell.tsx`.
   can. Inside a card it is one sentence.
 - **Chart**: one measurement for each chart, a line for each device, at most
   eight. Never two scales. The same data is always there as a table.
+- **Canvas**: the charts of a dashboard on twelve columns. In edit mode they are
+  dragged, made larger at the corner, or moved with the arrow keys, and every
+  change is kept at once. On fewer columns they follow in the same order.
 - **Door**: signing in and what belongs to it, a navy card on the page.
 
 ## Do

@@ -4,11 +4,11 @@
 // A list of records: found, sorted and loaded page by page on the server.
 
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, LayoutGrid, Search, Table2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import * as atom from "../api/atom";
 import { To, useApp, useGo } from "../lib/app";
-import { Empty, Problem } from "./kit";
+import { Choice, Empty, Problem } from "./kit";
 
 const PAGE = 50;
 
@@ -89,6 +89,7 @@ export function RecordList<M extends atom.Model>({
   joins,
   sort: first = { field: "name" },
   controls,
+  card,
   empty,
 }: {
   model: M;
@@ -101,12 +102,16 @@ export function RecordList<M extends atom.Model>({
   joins?: string[];
   sort?: { field: string; desc?: boolean };
   controls?: ReactNode;
+  /** It may be shown as cards, too, and is at first. */
+  card?: (row: atom.Row<M>) => ReactNode;
   empty: ReactNode;
 }) {
   const { workspace } = useApp();
   const go = useGo();
   const [text, setText] = useState("");
   const [sort, setSort] = useState(first);
+  const [shown, setShown] = useState(() => localStorage.getItem(`${model} as`) ?? "cards");
+  const cards = shown === "cards" ? card : undefined;
   const wanted = usePaused(text.trim());
   const ask = { search: wanted, filters: filters?.length ? filters : undefined, sort, joins };
   const pages = useInfiniteQuery({
@@ -137,15 +142,55 @@ export function RecordList<M extends atom.Model>({
       <div className="row">
         <SearchBox label={search} value={text} onChange={setText} />
         {controls}
+        {cards && (
+          <select
+            className="input narrower"
+            aria-label="Sort by"
+            value={`${sort.field} ${sort.desc ? "down" : ""}`}
+            onChange={e => {
+              const [field = "", down] = e.target.value.split(" ");
+              setSort({ field, desc: down === "down" });
+            }}
+          >
+            {columns
+              .filter(c => c.sort)
+              .flatMap(c => [
+                <option key={c.field} value={`${c.field} `}>{`${c.title} ↑`}</option>,
+                <option key={`${c.field} down`} value={`${c.field} down`}>{`${c.title} ↓`}</option>,
+              ])}
+          </select>
+        )}
+        {card && (
+          <Choice
+            label="Shown as"
+            value={shown}
+            options={[
+              ["cards", icon(LayoutGrid, "Cards")],
+              ["table", icon(Table2, "Table")],
+            ]}
+            onChange={as => {
+              localStorage.setItem(`${model} as`, as);
+              setShown(as);
+            }}
+          />
+        )}
       </div>
       <Problem error={pages.error} again={() => void pages.refetch()} />
-      <div className="card" aria-busy={pages.isFetching}>
+      <div className={cards && rows.length ? "stack" : "card"} aria-busy={pages.isFetching}>
         {pages.isPending ? (
           <div className="in stack">
             {[70, 45, 60, 52].map(w => (
               <span className="wait" key={w} style={{ width: `${w}%` }} />
             ))}
           </div>
+        ) : cards && rows.length ? (
+          <ul className="tiles">
+            {rows.map(row => (
+              <li className="card tile" key={row.id}>
+                {cards(row)}
+              </li>
+            ))}
+          </ul>
         ) : rows.length ? (
           <div className="table links">
             <table>
@@ -201,6 +246,12 @@ export function RecordList<M extends atom.Model>({
     </div>
   );
 }
+
+const icon = (Icon: typeof Search, text: string) => (
+  <>
+    <Icon size={16} /> <span className="gone">{text}</span>
+  </>
+);
 
 function Heading<R>({
   of: c,

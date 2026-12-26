@@ -1,0 +1,66 @@
+// Copyright (c) Abstract Machines
+// SPDX-License-Identifier: Apache-2.0
+
+// A small drawing of a dashboard: which charts it has, and where.
+
+import { placed, type Widget, type WidgetKind } from "../lib/widgets";
+
+/** In a box of 100 by 100, for each kind. */
+const SHAPES: Record<WidgetKind, { d: string; line: string; width: number }[]> = {
+  line: [
+    { d: "M0 60 20 35 40 55 60 20 80 40 100 15", line: "--line-1", width: 1.2 },
+    { d: "M0 85 20 70 40 80 60 55 80 75 100 60", line: "--line-3", width: 1.2 },
+  ],
+  bar: [
+    { d: "M0 10H95", line: "--line-1", width: 2.4 },
+    { d: "M0 50H70", line: "--line-1", width: 2.4 },
+    { d: "M0 90H45", line: "--line-1", width: 2.4 },
+  ],
+  value: [
+    { d: "M25 40H75", line: "--ink", width: 4 },
+    { d: "M35 80H65", line: "--line-strong", width: 1.4 },
+  ],
+  gauge: [
+    { d: "M15 90A46 60 0 1 1 85 90", line: "--line", width: 3 },
+    { d: "M15 90A46 60 0 0 1 62 14", line: "--link", width: 3 },
+  ],
+  table: [10, 40, 70, 95].map(y => ({
+    d: `M0 ${y}H100`,
+    line: y === 10 ? "--ink-soft" : "--line-strong",
+    width: 1,
+  })),
+};
+
+export function Preview({ of }: { of: Widget[] }) {
+  const boxes = placed(of);
+  return (
+    <svg className="preview" viewBox="0 0 124 78" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+      {boxes.map(({ x, y, w, h }, i) => {
+        const at = { x: 2 + x * 10, y: 2 + y * 7.5, width: w * 10 - 1.5, height: h * 7.5 - 1.5 };
+        const inner = { x: at.x + 5, y: at.y + 7, w: at.width - 10, h: at.height - 13 };
+        const shapes = SHAPES[(of[i] as Widget).type];
+        return (
+          <g key={i}>
+            <rect {...at} rx={1.5} />
+            {shapes.map(({ d, line, width }) => (
+              <path key={d} d={scaled(d, inner)} style={{ stroke: `var(${line})`, strokeWidth: width }} />
+            ))}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** The path of a shape, from its box of 100 by 100 to this one. The lines keep their width. */
+function scaled(d: string, to: { x: number; y: number; w: number; h: number }): string {
+  const x = (v: number) => (to.x + (v * to.w) / 100).toFixed(1);
+  const y = (v: number) => (to.y + (v * to.h) / 100).toFixed(1);
+  return d.replace(/([MHA]|\s|^)([^MHA]+)/g, (_, command, rest) => {
+    const n = rest.trim().split(/\s+/).map(Number);
+    if (command === "H") return `H${x(n[0])}`;
+    if (command === "A")
+      return `A${((n[0] * to.w) / 100).toFixed(1)} ${((n[1] * to.h) / 100).toFixed(1)} 0 ${n[3]} ${n[4]} ${x(n[5])} ${y(n[6])}`;
+    return `${command}${n.map((v: number, i: number) => (i % 2 ? y(v) : x(v))).join(" ")}`;
+  });
+}
