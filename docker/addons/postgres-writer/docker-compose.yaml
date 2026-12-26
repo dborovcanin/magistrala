@@ -57,6 +57,7 @@ services:
       MG_POSTGRES_SSL_KEY: ${MG_POSTGRES_SSL_KEY}
       MG_POSTGRES_SSL_ROOT_CERT: ${MG_POSTGRES_SSL_ROOT_CERT}
       MG_MESSAGE_BROKER_URL: ${MG_POSTGRES_WRITER_BROKER_URL}
+      MG_WRITERS_STREAM: ${MG_WRITERS_STREAM}
       MG_POSTGRES_WRITER_BROKER_CLIENT_CERT: ${MG_POSTGRES_WRITER_BROKER_CLIENT_CERT}
       MG_POSTGRES_WRITER_BROKER_CLIENT_KEY: ${MG_POSTGRES_WRITER_BROKER_CLIENT_KEY}
       MG_POSTGRES_WRITER_BROKER_CA_CERTS: ${MG_POSTGRES_WRITER_BROKER_CA_CERTS}
@@ -73,7 +74,7 @@ services:
       # which is the base compose file's directory rather than this one.
       - ./addons/postgres-writer/config.toml:${MG_POSTGRES_WRITER_CONFIG_PATH}
       # The URI SAN in this client certificate identifies the Postgres writer
-      # to the FluxMQ local listener; the broker ACL only permits `writers`.
+      # to the FluxMQ local listener; the broker lets it do nothing but read messages.
       - ./ssl/certs/postgres-writer-fluxmq-client.crt:${MG_POSTGRES_WRITER_BROKER_CLIENT_CERT}:ro
       - ./ssl/certs/postgres-writer-fluxmq-client.key:${MG_POSTGRES_WRITER_BROKER_CLIENT_KEY}:ro
       - ./ssl/certs/ca.crt:${MG_POSTGRES_WRITER_BROKER_CA_CERTS}:ro

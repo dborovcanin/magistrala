@@ -182,18 +182,24 @@ auth:
       role: "service"
       current_secret_file: "/etc/fluxmq/secrets/timescale-writer-current"
       permissions:
-        # The writer is a passive consumer of the broker-provisioned stream. It
-        # neither publishes messages nor manages queues.
+        # The writer is a passive consumer of the broker-provisioned streams. It
+        # neither publishes messages nor manages queues. It stores either every
+        # message of every channel ("m"), or what the Rules Engine picked
+        # ("writers"): see MG_WRITERS_STREAM in docker/.env.
         subscribe:
+          - "m"
           - "writers"
     - name: "postgres-writer"
       certificate_uri_san: "spiffe://absmach/magistrala/postgres-writer"
       role: "service"
       current_secret_file: "/etc/fluxmq/secrets/postgres-writer-current"
       permissions:
-        # The writer is a passive consumer of the broker-provisioned stream. It
-        # neither publishes messages nor manages queues.
+        # The writer is a passive consumer of the broker-provisioned streams. It
+        # neither publishes messages nor manages queues. It stores either every
+        # message of every channel ("m"), or what the Rules Engine picked
+        # ("writers"): see MG_WRITERS_STREAM in docker/.env.
         subscribe:
+          - "m"
           - "writers"
     - name: "alarms"
       certificate_uri_san: "spiffe://absmach/magistrala/alarms"
@@ -218,10 +224,17 @@ auth:
         # consumer, so it is granted no subscribe.
         publish:
           - routing_key_prefix: "m."
+  # Atom itself says who connects, and what they may publish and subscribe to. It
+  # trusts this certificate: see atom_grpc_certs in docker/ssl/Makefile.
   external:
-    url: "http://fluxmq-auth:7016"
+    url: "https://atom:8081"
     transport: "grpc"
-    timeout: 15s
+    timeout: 5s
+    tls:
+      ca_file: "/etc/fluxmq/atom/ca.crt"
+      cert_file: "/etc/fluxmq/atom/fluxmq.crt"
+      key_file: "/etc/fluxmq/atom/fluxmq.key"
+      server_name: "atom"
     protocols:
       mqtt: true
       http: true
@@ -229,6 +242,7 @@ auth:
       amqp: true
       amqp091: false
 
+# Before Atom is asked, the hook puts ids in place of the names a topic may use.
 hooks:
   url: "http://fluxmq-auth:7016"
   transport: "http"

@@ -57,6 +57,9 @@ ALARMS_FLUXMQ_CLIENT_URI_SAN=spiffe://absmach/magistrala/alarms
 FLUXMQ_AUTH_FLUXMQ_CLIENT_CN=fluxmq-auth
 FLUXMQ_AUTH_FLUXMQ_CLIENT_CRT_FILE_NAME=fluxmq-auth-fluxmq-client
 FLUXMQ_AUTH_FLUXMQ_CLIENT_URI_SAN=spiffe://absmach/magistrala/fluxmq-auth
+# Where Atom and the brokers find the certificates of the connection between
+# them. The directory is excluded from git.
+ATOM_CERTS_LOCATION=../atom/certs
 
 define GRPC_CERT_CONFIG
 [req]
@@ -143,7 +146,7 @@ It can be downloaded from $(DOWNLOAD_URL).
 
 etc, etc.
 endef
-all: clean_certs ca server_cert workspaces_grpc_certs groups_grpc_certs devices_grpc_certs channels_grpc_certs coap_dtls_certs fluxmq_service_certs fluxmq_service_secret timescale_writer_fluxmq_service_secret postgres_writer_fluxmq_service_secret fluxmq_auth_fluxmq_service_secret alarms_fluxmq_service_secret re_trace_key
+all: clean_certs ca server_cert workspaces_grpc_certs groups_grpc_certs devices_grpc_certs channels_grpc_certs coap_dtls_certs fluxmq_service_certs atom_grpc_certs fluxmq_service_secret timescale_writer_fluxmq_service_secret postgres_writer_fluxmq_service_secret fluxmq_auth_fluxmq_service_secret alarms_fluxmq_service_secret re_trace_key
 
 # CA name and key is "ca".
 ca:
@@ -266,6 +269,28 @@ fluxmq_service_certs:
 	$(call gen_uri_san_cert,$(POSTGRES_WRITER_FLUXMQ_CLIENT_CRT_FILE_NAME),$(POSTGRES_WRITER_FLUXMQ_CLIENT_CN),$(POSTGRES_WRITER_FLUXMQ_CLIENT_URI_SAN))
 	$(call gen_uri_san_cert,$(FLUXMQ_AUTH_FLUXMQ_CLIENT_CRT_FILE_NAME),$(FLUXMQ_AUTH_FLUXMQ_CLIENT_CN),$(FLUXMQ_AUTH_FLUXMQ_CLIENT_URI_SAN))
 	$(call gen_uri_san_cert,$(ALARMS_FLUXMQ_CLIENT_CRT_FILE_NAME),$(ALARMS_FLUXMQ_CLIENT_CN),$(ALARMS_FLUXMQ_CLIENT_URI_SAN))
+
+# The brokers ask Atom over gRPC who connects and what they may do. That call
+# carries no token: Atom trusts whoever holds a certificate of its client CA. So
+# this CA signs one certificate for Atom and one for the brokers, and its key is
+# thrown away. No other certificate of this deployment opens that door, and new
+# ones are made together: run this again and restart Atom and the brokers.
+atom_grpc_certs:
+	@set -e; mkdir -p $(ATOM_CERTS_LOCATION); cd $(ATOM_CERTS_LOCATION); umask 077; \
+	openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
+		-subj "/CN=Magistrala broker access to Atom" -keyout ca.key -out ca.crt 2>/dev/null; \
+	for cert in "atom serverAuth" "fluxmq clientAuth"; do \
+		set -- $$cert; \
+		openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+			-subj "/CN=$$1" -keyout $$1.key -out $$1.csr 2>/dev/null; \
+		printf 'subjectAltName=DNS:%s\nextendedKeyUsage=%s\n' $$1 $$2 > $$1.ext; \
+		openssl x509 -req -days 3650 -in $$1.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
+			-extfile $$1.ext -out $$1.crt 2>/dev/null; \
+		rm -f $$1.csr $$1.ext; \
+	done; \
+	rm -f ca.key ca.srl; \
+	chmod 0644 ca.crt atom.crt fluxmq.crt atom.key
+	@echo "wrote docker/atom/certs (atom.key is readable by all: Atom does not run as root)"
 
 # Generate a single principal's certificate when adding it to an existing
 # deployment, without rotating the broker certificate or the other principals.

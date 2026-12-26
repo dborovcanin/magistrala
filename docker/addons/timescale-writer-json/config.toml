@@ -6,9 +6,9 @@
 # messages need separate processes. This one is scoped to the "json"
 # subtopic, the convention a publisher uses to mark a message as raw JSON
 # instead of SenML, so it never competes for the same consumer group as the
-# SenML writer in ../timescale-writer, which stays subscribed to "writers/#".
+# SenML writer in ../timescale-writer, which reads everything.
 ["subscriber"]
-topics = ["writers/+/c/+/json"]
+topics = ["+/c/+/json"]
 
 [transformer]
 format = "json"

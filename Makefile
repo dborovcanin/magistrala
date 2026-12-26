@@ -10,6 +10,7 @@ TEST_API_SERVICES = certs
 TEST_API = $(addprefix test_api_,$(TEST_API_SERVICES))
 DOCKERS = $(addprefix docker_,$(SERVICES))
 DOCKERS_DEV = $(addprefix docker_dev_,$(SERVICES))
+IMAGES = $(SERVICES) ui
 CGO_ENABLED ?= 0
 GOARCH ?= amd64
 GOOS ?= linux
@@ -28,7 +29,7 @@ DOCKER_PROJECT ?= $(shell echo $(subst $(space),,$(USER_REPO)) | sed -E 's/[^a-z
 DOCKER_COMPOSE_COMMANDS_SUPPORTED := up down config restart
 DEFAULT_DOCKER_COMPOSE_COMMAND  := up
 DOCKER_BASE_ENV_FILES := --env-file docker/.env
-DOCKER_ENV_FILES = $(if $(filter down,$(DOCKER_COMPOSE_COMMAND)),$(DOCKER_BASE_ENV_FILES),$(DOCKER_BASE_ENV_FILES) --env-file docker/.env.tokens)
+DOCKER_ENV_FILES = $(if $(filter down,$(DOCKER_COMPOSE_COMMAND)),$(DOCKER_BASE_ENV_FILES),$(DOCKER_BASE_ENV_FILES) --env-file docker/atom/tokens.env)
 HOST_UID := $(shell id -u)
 HOST_GID := $(shell id -g)
 GRPC_MTLS_CERT_FILES_EXISTS = 0
@@ -81,40 +82,13 @@ define make_docker_dev
 		-f docker/Dockerfile.dev ./build
 endef
 
-# Atom hard-requires a working connection to ATOM_EVENTS_AMQP_URL at every
-# boot once that variable is set (see absmach/atom src/main.rs) -- but nginx
-# (the AMQP proxy in front of FluxMQ, MG_NGINX_AMQP_PORT) and the FluxMQ
-# auth/broker chain behind it depend on atom itself being reachable. A
-# single `docker compose up` for
-# the whole stack deadlocks: atom can never reach nginx, because nginx can
-# never start, because the chain behind it can never finish bootstrapping
-# against an atom that keeps failing to connect to nginx.
-#
-# Break the deadlock by bringing the bootstrap chain all the way up to nginx
-# first, with event publishing disabled for this one invocation -- an empty
-# ATOM_EVENTS_AMQP_URL override takes precedence over docker/.env's value --
-# so atom boots cleanly and fluxmq-auth and the FluxMQ nodes behind it can
-# all finish starting. Targeting nginx (not just fluxmq-auth) matters: the
-# regular `up` that follows recreates atom with the real value, and it needs
-# the AMQP proxy nginx fronts to already be genuinely functional at that
-# point, not merely "started", or the same deadlock reopens inside the
-# second invocation. Targeting nginx pulls in the full chain (atom-db ->
-# atom -> fluxmq-auth -> fluxmq-node1/2/3 -> nginx) via the compose file's own depends_on
-# conditions, which is the correct place to express "wait for this to
-# actually finish", not a guessed sleep.
-define bootstrap_atom_events_amqp
-	@if [ -z "$(filter down,$(DOCKER_COMPOSE_COMMAND))" ]; then \
-		ATOM_EVENTS_AMQP_URL= $(DOCKER_PLATFORM) docker compose -f docker/docker-compose.yaml $(DOCKER_ENV_FILES) -p $(DOCKER_PROJECT) up -d nginx; \
-	fi
-endef
-
 define run_with_arch_detection
 	@echo "Detecting architecture..."
 	@if [ "$(DETECTED_ARCH)" = "arm64" ] || [ "$(DETECTED_ARCH)" = "aarch64" ]; then \
 		echo "ARM64 architecture detected."; \
 		git checkout $(1); \
 		GOARCH=arm64 $(MAKE) dockers; \
-		for svc in $(SERVICES); do \
+		for svc in $(IMAGES); do \
 				docker tag $(MG_DOCKER_IMAGE_NAME_PREFIX)/$$svc $(MG_DOCKER_IMAGE_NAME_PREFIX)/$$svc:latest; \
 		done; \
 		sed -i.bak 's/^MG_RELEASE_TAG=.*/MG_RELEASE_TAG=latest/' docker/.env && rm -f docker/.env.bak; \
@@ -173,7 +147,7 @@ FILTERED_SERVICES = $(filter-out $(RUN_ADDON_ARGS), $(SERVICES))
 
 all: $(SERVICES) $(CLI)
 
-.PHONY: all help $(SERVICES) $(CLI) dockers dockers_dev latest push_latest release migrate_atom run_latest run_latest_ci run_tls run_stable run_addons grpc_mtls_certs check_mtls check_certs check_fluxmq_service_certs check_re_trace_key test_api mocks
+.PHONY: all help $(SERVICES) $(CLI) dockers dockers_dev docker_ui latest push_latest release migrate_atom run_latest run_latest_ci run_tls run_stable run_addons grpc_mtls_certs check_mtls check_certs check_fluxmq_service_certs check_atom_grpc_certs check_re_trace_key atom-secrets atom-secrets-rotate smoke test_api mocks
 
 help:
 	@printf 'Usage:\n  make <target> [VARIABLE=value ...]\n\nAvailable targets:\n'
@@ -257,11 +231,15 @@ $(DOCKERS):
 $(DOCKERS_DEV):
 	$(call make_docker_dev,$(@))
 
-dockers: $(DOCKERS)
-dockers_dev: $(DOCKERS_DEV)
+# The UI is not a Go service: it has a Dockerfile of its own.
+docker_ui:
+	docker build --platform linux/$(GOARCH) --tag=$(MG_DOCKER_IMAGE_NAME_PREFIX)/ui app/ui
+
+dockers: $(DOCKERS) docker_ui
+dockers_dev: $(DOCKERS_DEV) docker_ui
 
 define docker_push
-	for svc in $(SERVICES); do \
+	for svc in $(IMAGES); do \
 		docker push $(MG_DOCKER_IMAGE_NAME_PREFIX)/$$svc:$(1); \
 	done
 endef
@@ -278,7 +256,7 @@ push_latest: dockers
 
 publish_arch:
 	$(MAKE) dockers GOOS=$(GOOS) GOARCH=$(GOARCH) GOARM=$(GOARM)
-	for svc in $(SERVICES); do \
+	for svc in $(IMAGES); do \
 		docker tag $(MG_DOCKER_IMAGE_NAME_PREFIX)/$$svc $(MG_DOCKER_IMAGE_NAME_PREFIX)/$$svc:$(VERSION)-$(GOARCH); \
 		docker tag $(MG_DOCKER_IMAGE_NAME_PREFIX)/$$svc $(MG_DOCKER_IMAGE_NAME_PREFIX)/$$svc:latest-$(GOARCH); \
 		docker push $(MG_DOCKER_IMAGE_NAME_PREFIX)/$$svc:$(VERSION)-$(GOARCH); \
@@ -289,7 +267,7 @@ publish_arch:
 release:
 	git checkout $(RELEASE_VERSION)
 	$(MAKE) dockers
-	for svc in $(SERVICES); do \
+	for svc in $(IMAGES); do \
 		docker tag $(MG_DOCKER_IMAGE_NAME_PREFIX)/$$svc $(MG_DOCKER_IMAGE_NAME_PREFIX)/$$svc:$(RELEASE_VERSION); \
 	done
 	$(call docker_push,$(RELEASE_VERSION))
@@ -358,12 +336,17 @@ ifeq ("$(wildcard docker/fluxmq/secrets/alarms-current)","")
 	$(MAKE) -C docker/ssl alarms_fluxmq_service_secret
 endif
 
+check_atom_grpc_certs:
+ifeq ("$(wildcard docker/atom/certs/fluxmq.crt)","")
+	$(MAKE) -C docker/ssl atom_grpc_certs
+endif
+
 check_re_trace_key:
 ifeq ("$(wildcard docker/re/secrets/trace.key)","")
 	$(MAKE) -C docker/ssl re_trace_key
 endif
 
-check_certs: check_mtls check_tls check_fluxmq_service_certs check_re_trace_key
+check_certs: check_mtls check_tls check_fluxmq_service_certs check_atom_grpc_certs check_re_trace_key
 ifeq ($(GRPC_MTLS_CERT_FILES_EXISTS),0)
 ifeq ($(filter true,$(GRPC_MTLS) $(GRPC_TLS)),true)
 ifeq ($(filter $(DEFAULT_DOCKER_COMPOSE_COMMAND),$(DOCKER_COMPOSE_COMMAND)),$(DEFAULT_DOCKER_COMPOSE_COMMAND))
@@ -375,29 +358,31 @@ endif
 atom-secrets:
 	@scripts/generate-atom-secrets.sh $(args)
 
-# Regenerate and restart the Atom container so it re-reads the bootstrap file.
-atom-secrets-rotate:
+# Give the services new identities and tokens, and disable the ones they had. A
+# token written in Atom's bootstrap file cannot be revoked by itself.
+atom-secrets-rotate: docker/atom/tokens.env
 	@scripts/generate-atom-secrets.sh --force
-	@$(DOCKER_PLATFORM) docker compose -f docker/docker-compose.yaml $(DOCKER_ENV_FILES) -p $(DOCKER_PROJECT) restart atom
-	@echo "Atom restarted with rotated tokens; restart downstream services to pick up new ATOM_SERVICE_TOKEN values."
+	@$(DOCKER_PLATFORM) docker compose -f docker/docker-compose.yaml $(DOCKER_ENV_FILES) -p $(DOCKER_PROJECT) up -d --force-recreate --wait atom
+	@$(DOCKER_PLATFORM) docker compose -f docker/docker-compose.yaml $(DOCKER_ENV_FILES) -p $(DOCKER_PROJECT) up -d
+	@scripts/disable-retired-identities.sh env $(DOCKER_PLATFORM) docker compose -f docker/docker-compose.yaml $(DOCKER_ENV_FILES) -p $(DOCKER_PROJECT) exec -T atom-db sh -c 'exec psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" "$$@"' psql
 
-# `run_latest` refuses to start until service tokens exist — the compose file
-# bind-mounts docker/atom-bootstrap.yaml into the Atom container and the
-# downstream services read MG_ATOM_TOKEN_* values from docker/.env.tokens.
-run_latest: check_certs docker/.env.tokens
+# Try a running stack: messages over every protocol, history, and refusals.
+smoke:
+	@go run ./tools/smoke $(args)
+
+# The services need their tokens, and Atom the file that says whose they are.
+run_latest: check_certs docker/atom/tokens.env
 	$(SED_INPLACE) 's/^MG_RELEASE_TAG=.*/MG_RELEASE_TAG=latest/' docker/.env
-	$(call bootstrap_atom_events_amqp)
 	$(DOCKER_PLATFORM) docker compose -f docker/docker-compose.yaml $(DOCKER_ENV_FILES) -p $(DOCKER_PROJECT) $(DOCKER_COMPOSE_COMMAND) $(args)
 
-run_latest_ci: check_certs docker/.env.tokens
+run_latest_ci: check_certs docker/atom/tokens.env
 	$(SED_INPLACE) 's/^MG_RELEASE_TAG=.*/MG_RELEASE_TAG=latest/' docker/.env
-	$(call bootstrap_atom_events_amqp)
 	$(DOCKER_PLATFORM) docker compose -f docker/docker-compose.yaml -f docker/docker-compose-ci.yaml $(DOCKER_ENV_FILES) -p $(DOCKER_PROJECT) $(DOCKER_COMPOSE_COMMAND) $(args)
 
-docker/.env.tokens: scripts/generate-atom-secrets.sh docker/atom-bootstrap.template.yaml
+docker/atom/tokens.env:
 	@scripts/generate-atom-secrets.sh
 
-run_tls: check_certs
+run_tls: check_certs docker/atom/tokens.env
 	@test -n "$(host)" || (echo "Usage: make run_tls host=example.com [email=admin@example.com] [letsencrypt=false] [staging=true] [force=true]" && exit 2)
 	@if [ "$(or $(letsencrypt),true)" != "false" ] && [ -z "$(email)" ]; then echo "Usage: make run_tls host=example.com email=admin@example.com [letsencrypt=false] [staging=true] [force=true]"; exit 2; fi
 	MG_PUBLIC_HOST="$(host)" \
@@ -408,13 +393,13 @@ run_tls: check_certs
 	DOCKER_PROJECT="$(DOCKER_PROJECT)" \
 	./docker/setup-tls.sh
 
-run_stable: check_certs docker/.env.tokens
+run_stable: check_certs docker/atom/tokens.env
 	$(eval version = $(shell git describe --abbrev=0 --tags))
 	git checkout $(version)
 	$(SED_INPLACE) 's/^MG_RELEASE_TAG=.*/MG_RELEASE_TAG=$(version)/' docker/.env
 	$(DOCKER_PLATFORM) docker compose -f docker/docker-compose.yaml $(DOCKER_ENV_FILES) -p $(DOCKER_PROJECT) $(DOCKER_COMPOSE_COMMAND) $(args)
 
-run_addons: check_certs docker/.env.tokens
+run_addons: check_certs docker/atom/tokens.env
 	$(foreach SVC,$(RUN_ADDON_ARGS),$(if $(filter $(SVC),$(ADDON_SERVICES) $(EXTERNAL_SERVICES)),,$(error Invalid Service $(SVC))))
 	@if [ -z "$(filter down,$(DOCKER_COMPOSE_COMMAND))" ]; then \
 		$(DOCKER_PLATFORM) docker compose -f docker/docker-compose.yaml $(DOCKER_ENV_FILES) -p $(DOCKER_PROJECT) up -d atom jaeger; \
@@ -423,5 +408,5 @@ run_addons: check_certs docker/.env.tokens
 		MG_ADDONS_CERTS_PATH_PREFIX="../" $(DOCKER_PLATFORM) docker compose -f docker/docker-compose.yaml -f docker/addons/$$SVC/docker-compose.yaml -p $(DOCKER_PROJECT) $(DOCKER_ENV_FILES) $(DOCKER_COMPOSE_COMMAND) $(args) & \
 	done
 
-run_live: check_certs docker/.env.tokens
+run_live: check_certs docker/atom/tokens.env
 	GOPATH=$(go env GOPATH) $(DOCKER_PLATFORM) docker compose -f docker/docker-compose.yaml -f docker/docker-compose-live.yaml $(DOCKER_ENV_FILES) -p $(DOCKER_PROJECT) $(DOCKER_COMPOSE_COMMAND) $(args)

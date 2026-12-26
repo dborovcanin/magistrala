@@ -1,0 +1,7 @@
+# Copyright (c) Abstract Machines
+# SPDX-License-Identifier: Apache-2.0
+
+# Written by scripts/generate-atom-secrets.sh and docker/ssl/Makefile.
+# They hold live tokens and keys.
+*
+!.gitignore

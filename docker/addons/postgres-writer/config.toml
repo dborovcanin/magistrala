@@ -1,13 +1,12 @@
 # Copyright (c) Abstract Machines
 # SPDX-License-Identifier: Apache-2.0
 
-# Writers consume through the broker's stream-backed path; this file only
-# selects topic filters. Use slash-delimited MQTT-style filters (`+`, `#`).
-# To listen on all writer topics use the default value "writers/#".
-# To subscribe to specific topics use values starting with "writers/" and
-# followed by a subtopic (e.g. ["writers/<channel_id>/sub/topic/x", ...]).
+# Which stream is read is set by MG_WRITERS_STREAM in docker/.env. This file
+# selects topics in it, below the name of the stream: <workspace>/c/<channel>,
+# and the subtopic if any. Use MQTT filters (`+`, `#`). The default "#" takes
+# all of them, "+/c/<channel id>/#" those of one channel.
 ["subscriber"]
-topics = ["writers/#"]
+topics = ["#"]
 
 [transformer]
 # SenML or JSON

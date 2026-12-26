@@ -3,77 +3,64 @@
 # Copyright (c) Abstract Machines
 # SPDX-License-Identifier: Apache-2.0
 #
-# Generate the Atom bootstrap YAML and .env.tokens file from a single set of
-# operator-supplied service secrets. Replaces the imperative
-# `atom-bootstrap provision-tokens` binary.
+# Give every Magistrala service that asks Atom an identity and an access token
+# of its own. The same random material goes to two files:
 #
-# For each Magistrala service that talks to Atom we mint one unscoped access
-# token (`atom_<id_hex>_<secret_hex>`), then write it to two places:
+#   docker/atom/bootstrap.yaml   read by Atom at startup (ATOM_BOOTSTRAP_FILE):
+#                                the service entities, their tokens, and their
+#                                platform roles.
+#   docker/atom/tokens.env       read by docker compose, which hands each
+#                                service its own token.
 #
-#   docker/atom-bootstrap.yaml   — mounted into the Atom container; declared
-#                                  under `entities: -> credentials:` so Atom
-#                                  hashes the secret at first boot and stamps
-#                                  the row `managed_by='config'`.
+# What the two roles may do is written in app/schema/platform.cedar.
 #
-#   docker/.env.tokens           — loaded by docker compose; each line is
-#                                  `MG_ATOM_TOKEN_<NAME>=atom_...` which the
-#                                  compose file plumbs into the service's
-#                                  `ATOM_SERVICE_TOKEN` env var.
-#
-# Both files land at the same time from the same random material, so
-# `docker compose up` needs no separate init container. Rotation = rerun with
-# `--force` and restart the stack.
+# Usage:
+#   generate-atom-secrets.sh            make the files, unless they exist
+#   generate-atom-secrets.sh --force    make new identities and tokens
+#   generate-atom-secrets.sh --retired  list the identities replaced by --force
+#   generate-atom-secrets.sh --forget   forget that list, once they are disabled
 
 set -euo pipefail
 
-script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-root_dir=$(cd "${script_dir}/.." && pwd)
+root_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+out_dir="${root_dir}/docker/atom"
+out_yaml="${out_dir}/bootstrap.yaml"
+out_env="${out_dir}/tokens.env"
+retired="${out_dir}/retired"
 
-template_file="${root_dir}/docker/atom-bootstrap.template.yaml"
-out_yaml="${root_dir}/docker/atom-bootstrap.yaml"
-out_env="${root_dir}/docker/.env.tokens"
-
-# Well-known service entity id seeded by Atom's migration 001. All Magistrala
-# service tokens attach to this entity, which already carries the
-# `example-service` platform role granting the actions those services need.
-# The name and attributes emitted below must mirror that seeded row exactly:
-# Atom's bootstrap refuses to claim an existing entity whose kind, name, alias,
-# tenant, status or attributes differ ("exists with different semantics").
-service_entity_id="${ATOM_SERVICE_ENTITY_ID:-00000000-0000-0000-0000-000000000003}"
-
-# `<compose-token-env-var>:<credential-name>` pairs, one per Magistrala
-# service that authenticates to Atom.
+# <service>:<variable with its token>:<platform roles>
+#
+# fluxmq-auth looks up the names used in topics, for which it reads workspaces,
+# channels and devices as magistrala-broker. The others only ask whether
+# somebody may do something.
 services=(
-    "MG_ATOM_TOKEN_FLUXMQ_AUTH:fluxmq-auth"
-    "MG_ATOM_TOKEN_FLUXMQ_NODE1:fluxmq-node1"
-    "MG_ATOM_TOKEN_FLUXMQ_NODE2:fluxmq-node2"
-    "MG_ATOM_TOKEN_FLUXMQ_NODE3:fluxmq-node3"
-    "MG_ATOM_TOKEN_JOURNAL:journal"
-    "MG_ATOM_TOKEN_NOTIFICATIONS:notifications"
-    "MG_ATOM_TOKEN_RE:re"
-    "MG_ATOM_TOKEN_ALARMS:alarms"
-    "MG_ATOM_TOKEN_REPORTS:reports"
-    "MG_ATOM_TOKEN_TIMESCALE_READER:timescale-reader"
-    "MG_ATOM_TOKEN_POSTGRES_READER:postgres-reader"
-    "MG_ATOM_TOKEN_BOOTSTRAP:bootstrap"
+    "fluxmq-auth:MG_ATOM_TOKEN_FLUXMQ_AUTH:magistrala-service magistrala-broker"
+    "timescale-reader:MG_ATOM_TOKEN_TIMESCALE_READER:magistrala-service"
+    "postgres-reader:MG_ATOM_TOKEN_POSTGRES_READER:magistrala-service"
+    "bootstrap:MG_ATOM_TOKEN_BOOTSTRAP:magistrala-service"
+    "certs:MG_ATOM_TOKEN_CERTS:magistrala-service"
+    "re:MG_ATOM_TOKEN_RE:magistrala-service"
+    "alarms:MG_ATOM_TOKEN_ALARMS:magistrala-service"
+    "reports:MG_ATOM_TOKEN_REPORTS:magistrala-service"
 )
 
-force=0
-if [[ "${1:-}" == "--force" ]]; then
-    force=1
-fi
+case "${1:-}" in
+"" | --force) ;;
+--retired)
+    [[ ! -e "${retired}" ]] || cat "${retired}"
+    exit 0
+    ;;
+--forget)
+    rm -f "${retired}"
+    exit 0
+    ;;
+*)
+    echo "unknown option: $1" >&2
+    exit 2
+    ;;
+esac
 
-if [[ ! -f "${template_file}" ]]; then
-    echo "template not found: ${template_file}" >&2
-    exit 1
-fi
-
-if { [[ -e "${out_yaml}" ]] || [[ -e "${out_env}" ]]; } && [[ ${force} -eq 0 ]]; then
-    # No-op: the desired-state files exist. Exit 0 so `make` prereq targets
-    # do not treat "already generated" as a failure. Pass --force to rotate.
-    echo "atom secrets already exist — pass --force to regenerate:"
-    [[ -e "${out_yaml}" ]] && echo "  ${out_yaml}"
-    [[ -e "${out_env}" ]] && echo "  ${out_env}"
+if [[ -e "${out_yaml}" && -e "${out_env}" && "${1:-}" != "--force" ]]; then
     exit 0
 fi
 
@@ -83,68 +70,58 @@ if ! command -v openssl >/dev/null 2>&1; then
 fi
 
 umask 077
+mkdir -p "${out_dir}"
+
+if [[ -e "${out_yaml}" ]]; then
+    sed -n 's/^  - id: //p' "${out_yaml}" >> "${retired}"
+fi
 
 tmp_yaml=$(mktemp "${out_yaml}.XXXXXX")
 tmp_env=$(mktemp "${out_env}.XXXXXX")
 trap 'rm -f "${tmp_yaml}" "${tmp_env}"' EXIT
 
-cat "${template_file}" > "${tmp_yaml}"
+uuid() {
+    openssl rand -hex 16 | sed -E 's/^(.{8})(.{4}).(.{3}).(.{3})(.{12})$/\1-\2-4\3-a\4-\5/'
+}
 
-cat >> "${tmp_yaml}" <<EOF
+# Names of entities are unique, and so carry the round they were made in.
+round=$(openssl rand -hex 3)
+roles=""
 
-# ─── Service account credentials ─────────────────────────────────────────────
-# Generated by scripts/generate-atom-secrets.sh. Each access token below is
-# paired with an entry in docker/.env.tokens which docker compose maps onto
-# the corresponding service's ATOM_SERVICE_TOKEN env var. Atom stamps the
-# credential row managed_by='config' — invisible to introspection, not
-# revocable via API. Rotate by rerunning the script with --force.
-entities:
-  - id: ${service_entity_id}
+{
+    echo "# Written by scripts/generate-atom-secrets.sh. Do not commit."
+    echo "entities:"
+} > "${tmp_yaml}"
+echo "# Written by scripts/generate-atom-secrets.sh. Do not commit." > "${tmp_env}"
+
+for service in "${services[@]}"; do
+    IFS=: read -r name variable platform_roles <<< "${service}"
+    id=$(uuid)
+    token="atom_$(openssl rand -hex 16)_$(openssl rand -hex 32)"
+
+    echo "${variable}=${token}" >> "${tmp_env}"
+    cat >> "${tmp_yaml}" <<YAML
+  - id: ${id}
     kind: service
-    name: example-service
-    attributes:
-      system: true
-      purpose: example-service-integration
+    name: ${name}-${round}
     credentials:
-EOF
-
-echo "# Generated by scripts/generate-atom-secrets.sh — do not commit." > "${tmp_env}"
-
-for entry in "${services[@]}"; do
-    env_key="${entry%%:*}"
-    cred_name="${entry##*:}"
-
-    id_hex=$(openssl rand -hex 16)
-    secret_hex=$(openssl rand -hex 32)
-    token="atom_${id_hex}_${secret_hex}"
-
-    printf '%s=%s\n' "${env_key}" "${token}" >> "${tmp_env}"
-
-    cat >> "${tmp_yaml}" <<EOF
       - kind: access_token
         token: ${token}
-        name: ${cred_name}
-EOF
+        name: ${name}
+YAML
+    for role in ${platform_roles}; do
+        roles+="  - principal_id: ${id}"$'\n'"    role: ${role}"$'\n'
+    done
 done
+printf 'platform_roles:\n%s' "${roles}" >> "${tmp_yaml}"
 
 mv "${tmp_yaml}" "${out_yaml}"
 mv "${tmp_env}" "${out_env}"
 trap - EXIT
 
-# The env file is read by docker compose on the host and never touched by any
-# container, so lock it down to owner rw.
-chmod 0600 "${out_env}"
-
-# The YAML is bind-mounted read-only into the Atom container, which runs as a
-# non-root `atom` user. Bind mounts preserve host ownership numerically, so
-# host-user rw plus world-readable is the pragmatic middle ground for dev.
-# In prod, chown the file to the container's atom uid (see Dockerfile) and
-# tighten to 0640.
+# Atom does not run as root in its container, and a bind mount keeps the owner
+# of the host. In production, give the file to Atom's user and close it to
+# everybody else.
 chmod 0644 "${out_yaml}"
 
-cat <<EOF
-generated ${#services[@]} service tokens:
-  ${out_yaml}
-  ${out_env}
-Restart the atom container to apply the new bootstrap file.
-EOF
+echo "wrote ${#services[@]} service identities to ${out_yaml} and ${out_env}"

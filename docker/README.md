@@ -16,34 +16,48 @@ Run the following commands from the project root directory.
 make run_latest
 ```
 
-`run_latest` depends on `docker/.env.tokens`, so on first run it invokes
-`scripts/generate-atom-secrets.sh` to mint one unscoped Atom access token per
-Magistrala service. The script writes two files from the same random material:
+The first run generates certificates and the services' Atom tokens; see
+[Certificates and Secrets](#certificates-and-secrets). Open <http://localhost>
+and sign in as `admin` with the password `12345678`.
 
-- `docker/atom-bootstrap.yaml` — mounted into the Atom container. Atom hashes
-  each token secret at first boot and stamps the credential row
-  `managed_by='config'`, so the API can never leak or revoke them.
-- `docker/.env.tokens` — loaded by docker compose so downstream services see
-  their `ATOM_SERVICE_TOKEN` values.
+`latest` is the last published release. To run what is in your checkout, build
+the images first with `make dockers`.
 
-Both files are gitignored. Rotate all service tokens with:
+Atom's image is `ATOM_IMAGE` in `docker/.env`. It runs the models and rules in
+[`app/`](../app), which are mounted into its container. Restart Atom after
+changing them:
 
 ```bash
-make atom-secrets-rotate
+docker restart magistrala-atom
 ```
 
-which regenerates the pair, restarts the Atom container, and prints a
-reminder to restart downstream services so they pick up the new tokens.
-
-The Atom runtime image is selected with `ATOM_IMAGE` in `docker/.env`. To test Magistrala against a local Atom checkout, build that checkout with a local tag and set `ATOM_IMAGE` to that tag before running Compose.
-
-If you use `docker compose` directly instead of the Makefile, pass both env files:
+If you use `docker compose` directly instead of the Makefile, generate the
+secrets and pass both env files:
 
 ```bash
-scripts/generate-atom-secrets.sh   # first time only
+make check_certs docker/atom/tokens.env   # first time only
 docker compose -f docker/docker-compose.yaml \
-  --env-file docker/.env --env-file docker/.env.tokens up
+  --env-file docker/.env --env-file docker/atom/tokens.env up
 ```
+
+To see that a running stack works, send messages through it over every protocol
+and try what must be refused:
+
+```bash
+make smoke
+```
+
+It makes a workspace of its own, and removes it at the end.
+
+### Coming from Magistrala with Atom v1
+
+There is no migration of data from Atom v1. Atom v2 uses a volume of its own
+(`magistrala-atom2-db-volume`), and the old one is left as it is. Messages stay
+in the Timescale volume under the ids of the old workspaces and channels.
+
+The Rules Engine, alarms and reports are not yet moved to Atom v2, and start
+only with `COMPOSE_PROFILES=ee`. Until they are, the writers store every
+message of every channel: see [Writers](../consumers/writers/README.md).
 
 To start additional addon services:
 
@@ -87,7 +101,8 @@ Internal services reach the broker as *local principals* rather than as ordinary
 clients: each presents a client certificate whose URI SAN names it, plus a SASL
 secret, and the broker grants it only what it needs — the Rules Engine consumes
 `m`, republishes under it, and feeds the `writers` and `alarms` streams; the
-writers only subscribe to `writers`; the publish proxy that serves the UI's
+writers only subscribe to the stream that `MG_WRITERS_STREAM` names, `m` or
+`writers`; the publish proxy that serves the UI's
 HTTP publish endpoint only publishes under `m.`. The principals are declared in
 `docker/fluxmq/node{1,2,3}.yaml`, and adding a service means adding an entry
 there alongside its certificate and secret.
@@ -143,28 +158,37 @@ containers failing against a directory where they expect a key.
 
 ### Atom service tokens
 
-Generated on demand: `make run_latest` runs `scripts/generate-atom-secrets.sh`
-through the `docker/.env.tokens` prerequisite, so the first run mints them for
-you. To do it explicitly:
+Every service that asks Atom has an identity and a token of its own. `make
+run_latest` makes them on the first run, or on demand:
 
 ```bash
 make atom-secrets
 ```
 
-The script writes two gitignored files from the same random material:
-`docker/atom-bootstrap.yaml`, bind-mounted into the Atom container so Atom
-hashes the credentials at first boot, and `docker/.env.tokens`, which supplies
-one `MG_ATOM_TOKEN_*` per consumer — `MG_ATOM_TOKEN_FLUXMQ_AUTH`,
-`MG_ATOM_TOKEN_FLUXMQ_NODE{1,2,3}`, `MG_ATOM_TOKEN_JOURNAL`,
-`MG_ATOM_TOKEN_NOTIFICATIONS`, `MG_ATOM_TOKEN_RE`, `MG_ATOM_TOKEN_ALARMS`,
-`MG_ATOM_TOKEN_REPORTS`, `MG_ATOM_TOKEN_TIMESCALE_READER`,
-`MG_ATOM_TOKEN_POSTGRES_READER`, and `MG_ATOM_TOKEN_BOOTSTRAP`. No init
-container is involved: services come up already holding credentials Atom has
-accepted.
+It writes two files that git ignores:
 
-Rotate with `make atom-secrets-rotate`, which regenerates both files, restarts
-Atom, and reminds you to restart the downstream services. Anything that resets
-Atom's database also needs a rotation — the old tokens do not survive it.
+| Path | Read by |
+| --- | --- |
+| `docker/atom/bootstrap.yaml` | Atom, when it starts: the identities, their tokens and platform roles |
+| `docker/atom/tokens.env` | Docker Compose, which gives each service its token |
+
+Give the services new ones with:
+
+```bash
+make atom-secrets-rotate
+```
+
+This restarts Atom and the services that use it, and disables the identities
+that were replaced, so that their tokens stop working. Atom does not let its API
+change what came from the bootstrap file, so the script first releases them in
+Atom's database.
+
+### Certificates between FluxMQ and Atom
+
+The brokers ask Atom over gRPC with mTLS. `make check_certs` makes a certificate
+for each side in `docker/atom/certs/`, signed by an authority used for nothing
+else, whose key is thrown away. To replace them, delete the folder and run it
+again.
 
 ## Broker Configuration
 
@@ -259,6 +283,29 @@ MG_NGINX_SERVER_KEY=./ssl/letsencrypt/live/<host>/privkey.pem
 The setup script comments or uncomments those values automatically. Operators should not need to edit them by hand.
 
 The certbot service keeps running and checks renewal twice a day. When a certificate is renewed, it sends a `HUP` signal to the Nginx process so new TLS handshakes use the renewed certificate.
+
+## Accounts and Mail
+
+An admin adds people under **People**: with a first password, by email, or from
+another workspace. Anybody may also make an account on the sign-in page, and a
+workspace of their own; set `ATOM_SELF_REGISTRATION_ENABLED=false` to stop that.
+
+Invitations, forgotten passwords and email confirmations need a mail server: the
+`ATOM_SMTP_*` variables in `docker/.env`. By default Atom looks for one on this
+computer, on port 2525, that asks for no password. While
+`ATOM_ALLOW_UNVERIFIED_EMAIL_LOGIN` is `true`, a mail that can't be sent is no
+error, and nobody is told: its link is in Atom's log.
+
+```bash
+docker logs magistrala-atom 2>&1 | grep 'skipping email'
+```
+
+> [!WARNING]
+> In production set `ATOM_ALLOW_UNVERIFIED_EMAIL_LOGIN=false`. With it, the links
+> in the log let anybody who can read it choose a password for that person.
+
+People stay signed in for `ATOM_REFRESH_TOKEN_EXPIRY_SECS` after they last used
+the UI, a week by default.
 
 ## Makefile Integration
 

@@ -12,8 +12,6 @@ networks:
         - subnet: 172.30.0.0/24
 
 volumes:
-  magistrala-pat-db-volume:
-  magistrala-ui-backend-db-volume:
   magistrala-re-db-volume:
   magistrala-alarms-db-volume:
   magistrala-reports-db-volume:
@@ -21,12 +19,14 @@ volumes:
   magistrala-fluxmq-node1-volume:
   magistrala-fluxmq-node2-volume:
   magistrala-fluxmq-node3-volume:
-  magistrala-atom-db-volume:
+  # Atom v1 kept its data in magistrala-atom-db-volume. Atom v2 starts from an
+  # empty database, and leaves that volume alone.
+  magistrala-atom2-db-volume:
   magistrala-bootstrap-db-volume:
 
 services:
   atom-db:
-    image: postgres:16-alpine
+    image: docker.io/postgres:18.4-alpine3.24
     container_name: magistrala-atom-db
     restart: on-failure
     environment:
@@ -34,96 +34,102 @@ services:
       POSTGRES_PASSWORD: ${ATOM_DB_PASSWORD}
       POSTGRES_DB: ${ATOM_DB_NAME}
     ports:
-      - ${ATOM_DB_PORT}:5432
+      - 127.0.0.1:${ATOM_DB_PORT}:5432
     networks:
       - magistrala-base-net
     volumes:
-      - magistrala-atom-db-volume:/var/lib/postgresql/data
+      - magistrala-atom2-db-volume:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${ATOM_DB_USER} -d ${ATOM_DB_NAME}"]
-      interval: 5s
+      # The image starts a server on its socket only while it sets the database
+      # up, so ask over TCP.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${ATOM_DB_USER} -d ${ATOM_DB_NAME}"]
+      interval: 2s
       timeout: 5s
-      retries: 5
+      retries: 30
 
+  # People, workspaces, devices, channels, groups, rules, reports, dashboards,
+  # and who may do what with them. The models and access rules are in ../app.
   atom:
-    image: ${ATOM_IMAGE:-ghcr.io/absmach/atom:latest}
+    image: ${ATOM_IMAGE}
     container_name: magistrala-atom
     restart: on-failure
     depends_on:
       atom-db:
         condition: service_healthy
-      # Atom connects to ATOM_EVENTS_AMQP_URL once, at startup, and fails to
-      # start at all if that connection fails (see absmach/atom src/main.rs).
-      # It cannot wait on nginx (the AMQP proxy in front of FluxMQ) here: the
-      # FluxMQ/nginx chain depends on fluxmq-auth, which depends on atom --
-      # any depends_on edge from atom into that chain is a cycle.
-      # restart: on-failure absorbs the
-      # transient connect failure on cold boot instead; atom comes back up
-      # once the rest of the chain (and nginx behind it) is ready.
+    # Where ATOM_SMTP_HOST points by default: a mail server on this computer.
+    extra_hosts:
+      - host.docker.internal:host-gateway
     environment:
       DATABASE_URL: postgres://${ATOM_DB_USER}:${ATOM_DB_PASSWORD}@atom-db:5432/${ATOM_DB_NAME}
       LISTEN_ADDR: 0.0.0.0:8080
-      GRPC_ADDR: ${ATOM_GRPC_ADDR:-0.0.0.0:8081}
-      JWT_SECRET: ${ATOM_JWT_SECRET}
+      GRPC_ADDR: 0.0.0.0:8081
+      ATOM_APP_DIR: /app-model
+      ATOM_APP_STRICT: "true"
+      ATOM_APP_WITHOUT: files
+      ATOM_BOOTSTRAP_FILE: /etc/atom/bootstrap.yaml
+      ADMIN_SECRET: ${ATOM_ADMIN_SECRET}
+      ATOM_KEY_ENCRYPTION_KEY: ${ATOM_KEY_ENCRYPTION_KEY}
+      ATOM_KEY_ENCRYPTION_KEY_ID: ${ATOM_KEY_ENCRYPTION_KEY_ID}
+      ATOM_MIN_PASSWORD_CHARS: ${ATOM_MIN_PASSWORD_CHARS}
       JWT_EXPIRY_SECS: ${ATOM_JWT_EXPIRY_SECS}
-      ATOM_PUBLIC_BASE_URL: ${ATOM_PUBLIC_URL}
+      ATOM_REFRESH_TOKENS_ENABLED: ${ATOM_REFRESH_TOKENS_ENABLED}
+      ATOM_REFRESH_TOKEN_EXPIRY_SECS: ${ATOM_REFRESH_TOKEN_EXPIRY_SECS}
       ATOM_JWT_ISSUER: ${ATOM_JWT_ISSUER}
       ATOM_JWT_AUDIENCE: ${ATOM_JWT_AUDIENCE}
-      ATOM_SIGNUP_ENABLED: ${ATOM_SIGNUP_ENABLED}
-      ATOM_ALLOW_UNVERIFIED_EMAIL_LOGIN: ${ATOM_ALLOW_UNVERIFIED_EMAIL_LOGIN}
-      ATOM_DEV_ALLOW_UNVERIFIED_EMAIL_LOGIN: ${ATOM_DEV_ALLOW_UNVERIFIED_EMAIL_LOGIN}
+      ATOM_PUBLIC_BASE_URL: ${ATOM_PUBLIC_URL}
+      ATOM_AUTH_COOKIE_SECURE: ${ATOM_AUTH_COOKIE_SECURE}
       ATOM_CORS_ALLOWED_ORIGINS: ${ATOM_CORS_ALLOWED_ORIGINS}
+      ATOM_SELF_REGISTRATION_ENABLED: ${ATOM_SELF_REGISTRATION_ENABLED}
+      ATOM_ALLOW_UNVERIFIED_EMAIL_LOGIN: ${ATOM_ALLOW_UNVERIFIED_EMAIL_LOGIN}
       ATOM_INVITATION_REDIRECT: ${ATOM_INVITATION_REDIRECT}
       ATOM_INVITATION_EXPIRY_SECS: ${ATOM_INVITATION_EXPIRY_SECS}
       ATOM_PASSWORD_RESET_REDIRECT: ${ATOM_PASSWORD_RESET_REDIRECT}
       ATOM_EMAIL_VERIFICATION_REDIRECT: ${ATOM_EMAIL_VERIFICATION_REDIRECT}
       ATOM_SMTP_HOST: ${ATOM_SMTP_HOST}
       ATOM_SMTP_PORT: ${ATOM_SMTP_PORT}
-      ATOM_SMTP_USERNAME: ${ATOM_SMTP_USERNAME}
-      ATOM_SMTP_PASSWORD: ${ATOM_SMTP_PASSWORD}
+      # No value here: unset in .env, they are unset for Atom, which signs in to
+      # the mail server when it has them, even empty.
+      ATOM_SMTP_USERNAME:
+      ATOM_SMTP_PASSWORD:
       ATOM_SMTP_FROM: ${ATOM_SMTP_FROM}
       ATOM_SMTP_TLS: ${ATOM_SMTP_TLS}
-      ADMIN_SECRET: ${ATOM_ADMIN_SECRET}
-      ATOM_KEY_ENCRYPTION_KEY: ${ATOM_KEY_ENCRYPTION_KEY}
-      ATOM_KEY_ENCRYPTION_KEY_ID: ${ATOM_KEY_ENCRYPTION_KEY_ID:-local:v1}
-      ATOM_ALLOW_PLAINTEXT_SIGNING_KEYS: ${ATOM_ALLOW_PLAINTEXT_SIGNING_KEYS:-false}
-      ATOM_SERVICE_SECRET: ${ATOM_SERVICE_SECRET}
-      ATOM_CERTS_ENABLED: ${ATOM_CERTS_ENABLED:-true}
-      ATOM_CERTS_CA_MODE: ${ATOM_CERTS_CA_MODE:-file_root_issuer}
-      ATOM_CERTS_ROOT_CA_CERT_PATH: ${ATOM_CERTS_ROOT_CA_CERT_PATH:-/certs/ca.crt}
-      ATOM_CERTS_ROOT_CA_KEY_PATH: ${ATOM_CERTS_ROOT_CA_KEY_PATH:-/certs/ca.key}
-      ATOM_CERTS_LEAF_DEFAULT_TTL_SECS: ${ATOM_CERTS_LEAF_DEFAULT_TTL_SECS:-2592000}
-      ATOM_CERTS_LEAF_MAX_TTL_SECS: ${ATOM_CERTS_LEAF_MAX_TTL_SECS:-2592000}
-      ATOM_RATE_LIMIT_ENABLED: ${ATOM_RATE_LIMIT_ENABLED:-true}
-      ATOM_TRUSTED_PROXY_CIDRS: ${ATOM_TRUSTED_PROXY_CIDRS:-}
-      ATOM_MIN_PASSWORD_CHARS: ${ATOM_MIN_PASSWORD_CHARS}
-      ATOM_BOOTSTRAP_FILE: /etc/atom/bootstrap.yaml
       ATOM_EMAIL_TEMPLATES_DIR: ${ATOM_EMAIL_TEMPLATES_DIR}
+      ATOM_RATE_LIMIT_ENABLED: ${ATOM_RATE_LIMIT_ENABLED}
+      ATOM_TRUSTED_PROXY_CIDRS: ${ATOM_TRUSTED_PROXY_CIDRS}
       RUST_LOG: ${ATOM_RUST_LOG}
+      # The brokers ask Atom who connects and what they may publish and
+      # subscribe to. Devices sign in with their id and shared key.
+      ATOM_GRPC_TLS_CERT_PATH: /etc/atom/certs/atom.crt
+      ATOM_GRPC_TLS_KEY_PATH: /etc/atom/certs/atom.key
+      ATOM_GRPC_TLS_CLIENT_CA_PATH: /etc/atom/certs/ca.crt
+      ATOM_BROKER_AUTH_ENABLED: "true"
+      ATOM_BROKER_CREDENTIAL_KIND: shared_key
+      ATOM_BROKER_TOPIC_MODEL: Channel
+      ATOM_BROKER_TOPIC_TEMPLATE: m/{tenant}/c/{resource}/{subtopic},$$share/+/m/{tenant}/c/{resource}/{subtopic}
+      ATOM_BROKER_TOPIC_ALLOW: hc/+
+      # Atom connects to the broker with the first event it has to send, and
+      # keeps events until the broker is there. Both can start in any order.
       ATOM_EVENTS_AMQP_URL: ${ATOM_EVENTS_AMQP_URL}
       ATOM_EVENTS_AMQP_EXCHANGE: ${ATOM_EVENTS_AMQP_EXCHANGE}
       ATOM_EVENTS_AMQP_ROUTING_KEY: ${ATOM_EVENTS_AMQP_ROUTING_KEY}
     ports:
-      - ${ATOM_HTTP_PORT}:8080
+      # For this machine only: Atom's console is here too. Others reach the API
+      # through nginx, under /atom.
+      - 127.0.0.1:${ATOM_HTTP_PORT}:8080
     volumes:
-      - ${ATOM_CERTS_CA_DIR:-./ssl/certs}:/certs:ro
-      - ./atom-bootstrap.yaml:/etc/atom/bootstrap.yaml:ro
+      - ../app:/app-model:ro
+      - ./atom/bootstrap.yaml:/etc/atom/bootstrap.yaml:ro
+      - ./atom/certs/atom.crt:/etc/atom/certs/atom.crt:ro
+      - ./atom/certs/atom.key:/etc/atom/certs/atom.key:ro
+      - ./atom/certs/ca.crt:/etc/atom/certs/ca.crt:ro
       - ${ATOM_EMAIL_TEMPLATES_HOST_DIR:-./templates}:/email-templates:ro
     networks:
       - magistrala-base-net
-
-  atom-ui:
-    image: ghcr.io/absmach/atom-ui:latest
-    container_name: magistrala-atom-ui
-    restart: on-failure
-    depends_on:
-      - atom
-    environment:
-      ATOM_GRAPHQL_URL: http://atom:8080/graphql
-    ports:
-      - ${ATOM_UI_HTTP_PORT:-3005}:3000
-    networks:
-      - magistrala-base-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health/ready || exit 1"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
 
   bootstrap-db:
     image: postgres:16.2-alpine
@@ -155,7 +161,10 @@ services:
       bootstrap-db:
         condition: service_healthy
       atom:
-        condition: service_started
+        condition: service_healthy
+      # Its events go to the brokers through nginx.
+      fluxmq-node1:
+        condition: service_healthy
       nginx:
         condition: service_started
     ports:
@@ -220,7 +229,8 @@ services:
       - ${MG_NGINX_SSL_PORT}:${MG_NGINX_SSL_PORT}
       - ${MG_NGINX_MQTT_PORT}:${MG_NGINX_MQTT_PORT}
       - ${MG_NGINX_MQTTS_PORT}:${MG_NGINX_MQTTS_PORT}
-      - ${MG_NGINX_AMQP_PORT}:${MG_NGINX_AMQP_PORT}
+      # For this machine only: the broker asks nobody who connects here.
+      - 127.0.0.1:${MG_NGINX_AMQP_PORT}:${MG_NGINX_AMQP_PORT}
     networks:
       - magistrala-base-net
     env_file:
@@ -273,7 +283,7 @@ services:
         certbot certonly \
           --webroot \
           --webroot-path /var/www/certbot \
-          --workspace "$${MG_PUBLIC_HOST}" \
+          --domain "$${MG_PUBLIC_HOST}" \
           --email "$${MG_LETSENCRYPT_EMAIL}" \
           --agree-tos \
           --no-eff-email \
@@ -325,6 +335,10 @@ services:
       - ./ssl/certs/fluxmq-service-server.crt:/etc/fluxmq/certs/fluxmq-service-server.crt:ro
       - ./ssl/certs/fluxmq-service-server.key:/etc/fluxmq/certs/fluxmq-service-server.key:ro
       - ./ssl/certs/ca.crt:/etc/fluxmq/certs/ca.crt:ro
+      # The certificate by which Atom knows the brokers.
+      - ./atom/certs/ca.crt:/etc/fluxmq/atom/ca.crt:ro
+      - ./atom/certs/fluxmq.crt:/etc/fluxmq/atom/fluxmq.crt:ro
+      - ./atom/certs/fluxmq.key:/etc/fluxmq/atom/fluxmq.key:ro
       - ./fluxmq/secrets/re-current:/etc/fluxmq/secrets/re-current:ro
       - ./fluxmq/secrets/timescale-writer-current:/etc/fluxmq/secrets/timescale-writer-current:ro
       - ./fluxmq/secrets/postgres-writer-current:/etc/fluxmq/secrets/postgres-writer-current:ro
@@ -355,6 +369,10 @@ services:
       - ./ssl/certs/fluxmq-service-server.crt:/etc/fluxmq/certs/fluxmq-service-server.crt:ro
       - ./ssl/certs/fluxmq-service-server.key:/etc/fluxmq/certs/fluxmq-service-server.key:ro
       - ./ssl/certs/ca.crt:/etc/fluxmq/certs/ca.crt:ro
+      # The certificate by which Atom knows the brokers.
+      - ./atom/certs/ca.crt:/etc/fluxmq/atom/ca.crt:ro
+      - ./atom/certs/fluxmq.crt:/etc/fluxmq/atom/fluxmq.crt:ro
+      - ./atom/certs/fluxmq.key:/etc/fluxmq/atom/fluxmq.key:ro
       - ./fluxmq/secrets/re-current:/etc/fluxmq/secrets/re-current:ro
       - ./fluxmq/secrets/timescale-writer-current:/etc/fluxmq/secrets/timescale-writer-current:ro
       - ./fluxmq/secrets/postgres-writer-current:/etc/fluxmq/secrets/postgres-writer-current:ro
@@ -385,6 +403,10 @@ services:
       - ./ssl/certs/fluxmq-service-server.crt:/etc/fluxmq/certs/fluxmq-service-server.crt:ro
       - ./ssl/certs/fluxmq-service-server.key:/etc/fluxmq/certs/fluxmq-service-server.key:ro
       - ./ssl/certs/ca.crt:/etc/fluxmq/certs/ca.crt:ro
+      # The certificate by which Atom knows the brokers.
+      - ./atom/certs/ca.crt:/etc/fluxmq/atom/ca.crt:ro
+      - ./atom/certs/fluxmq.crt:/etc/fluxmq/atom/fluxmq.crt:ro
+      - ./atom/certs/fluxmq.key:/etc/fluxmq/atom/fluxmq.key:ro
       - ./fluxmq/secrets/re-current:/etc/fluxmq/secrets/re-current:ro
       - ./fluxmq/secrets/timescale-writer-current:/etc/fluxmq/secrets/timescale-writer-current:ro
       - ./fluxmq/secrets/postgres-writer-current:/etc/fluxmq/secrets/postgres-writer-current:ro
@@ -397,16 +419,17 @@ services:
     container_name: magistrala-fluxmq-auth
     depends_on:
       atom:
-        condition: service_started
+        condition: service_healthy
     restart: on-failure
     environment:
       MG_FLUXMQ_LOG_LEVEL: ${MG_FLUXMQ_LOG_LEVEL}
-      MG_FLUXMQ_GRPC_HOST: ${MG_FLUXMQ_GRPC_HOST}
-      MG_FLUXMQ_GRPC_PORT: ${MG_FLUXMQ_GRPC_PORT}
+      MG_FLUXMQ_HOOKS_HTTP_HOST: ${MG_FLUXMQ_HOOKS_HTTP_HOST}
+      MG_FLUXMQ_HOOKS_HTTP_PORT: ${MG_FLUXMQ_HOOKS_HTTP_PORT}
       MG_FLUXMQ_INSTANCE_ID: ${MG_FLUXMQ_INSTANCE_ID}
       MG_FLUXMQ_CACHE_NUM_COUNTERS: ${MG_FLUXMQ_CACHE_NUM_COUNTERS}
       MG_FLUXMQ_CACHE_MAX_COST: ${MG_FLUXMQ_CACHE_MAX_COST}
       MG_FLUXMQ_CACHE_BUFFER_ITEMS: ${MG_FLUXMQ_CACHE_BUFFER_ITEMS}
+      MG_FLUXMQ_CACHE_TTL: ${MG_FLUXMQ_CACHE_TTL}
       MG_MESSAGE_BROKER_URL: ${MG_MESSAGE_BROKER_URL}
       MG_FLUXMQ_PUBLISH_HTTP_HOST: ${MG_FLUXMQ_PUBLISH_HTTP_HOST}
       MG_FLUXMQ_PUBLISH_HTTP_PORT: ${MG_FLUXMQ_PUBLISH_HTTP_PORT}
@@ -432,241 +455,13 @@ services:
     networks:
       - magistrala-base-net
 
+  # The UI in ../app/ui. Nginx serves it at /, and the APIs beside it.
   ui:
-    image: ghcr.io/absmach/magistrala/ui-community:${MG_RELEASE_TAG}
+    image: ghcr.io/absmach/magistrala/ui:${MG_RELEASE_TAG}
     container_name: magistrala-ui
-    restart: unless-stopped
-    ports:
-      - 3000:3000
-    networks:
-      - magistrala-base-net
-    environment:
-      MG_ATOM_URL: ${MG_ATOM_URL}
-      ATOM_URL: ${ATOM_PUBLIC_URL}
-      MG_BOOTSTRAP_URL: ${MG_BOOTSTRAP_URL}
-      MG_BOOTSTRAP_PUBLIC_URL: ${MG_BOOTSTRAP_PUBLIC_URL}
-      MG_HTTP_ADAPTER_URL: ${MG_HTTP_ADAPTER_URL}
-      MG_PUBLISH_PROXY_URL: ${MG_PUBLISH_PROXY_URL}
-      MG_READER_URL: ${MG_READER_URL}
-      MG_BACKEND_URL: ${MG_UI_BACKEND_URL}
-      MG_ALARMS_URL: ${MG_ALARMS_URL}
-      MG_RE_URL: ${MG_RE_URL}
-      MG_REPORTS_URL: ${MG_REPORTS_URL}
-      MG_GOOGLE_CLIENT_ID: ${MG_GOOGLE_CLIENT_ID}
-      MG_GOOGLE_CLIENT_SECRET: ${MG_GOOGLE_CLIENT_SECRET}
-      MG_GOOGLE_REDIRECT_URL: ${MG_GOOGLE_REDIRECT_URL}
-      MG_GOOGLE_STATE: ${MG_GOOGLE_STATE}
-      MG_UI_BASE_PATH: ${MG_UI_BASE_PATH}
-      MG_NEXTAUTH_BASE_PATH: ${MG_NEXTAUTH_BASE_PATH}
-      MG_UI_TYPE: ${MG_UI_TYPE}
-      MG_UI_DEVICE_TYPE: ${MG_UI_DEVICE_TYPE}
-      MG_UI_BASEURL: ${MG_UI_BASEURL}
-      NEXTAUTH_URL: ${NEXTAUTH_URL}
-      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
-      NEXT_LOG_LEVEL: "debug"
-      MG_HOST_URL: ${MG_HOST_URL}
-      MG_UI_IMAGE_URL: ${MG_UI_IMAGE_URL}
-      MG_SUPPORT_EMAIL: ${MG_SUPPORT_EMAIL}
-      MG_SUPPORT_EMAIL_PASS: ${MG_SUPPORT_EMAIL_PASS}
-      MG_UI_CLI_MQTT_HOST: ${MG_UI_CLI_MQTT_HOST}
-      MG_UI_CLI_WS_URL: ${MG_UI_CLI_WS_URL}
-      MG_UI_CLI_COAP_HOST: ${MG_UI_CLI_COAP_HOST}
-      MG_UI_CLI_COAP_PORT: ${MG_UI_CLI_COAP_PORT}
-      MG_UI_CLI_HTTP_URL: ${MG_UI_CLI_HTTP_URL}
-      MG_UI_ALLOW_UNVERIFIED_USER: ${MG_ALLOW_UNVERIFIED_USER}
-      MG_UI_SMTP_HOST: ${MG_UI_SMTP_HOST}
-      MG_UI_SMTP_PORT: ${MG_UI_SMTP_PORT}
-      MG_UI_SMTP_SECURE: ${MG_UI_SMTP_SECURE}
-      MG_UI_SUPPORT_FROM: ${MG_UI_SUPPORT_FROM}
-      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME}
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT}
-
-  ui-backend:
-    image: ghcr.io/absmach/magistrala/ui-backend:${MG_RELEASE_TAG}
-    container_name: magistrala-ui-backend
-    ports:
-      - ${MG_UI_BACKEND_HTTP_PORT}:${MG_UI_BACKEND_HTTP_PORT}
-    networks:
-      - magistrala-base-net
-    restart: on-failure:3
-    environment:
-      MG_BACKEND_LOG_LEVEL: ${MG_UI_BACKEND_LOG_LEVEL}
-      MG_BACKEND_HTTP_HOST: ${MG_UI_BACKEND_HTTP_HOST}
-      MG_BACKEND_HTTP_PORT: ${MG_UI_BACKEND_HTTP_PORT}
-      MG_BACKEND_HTTP_SERVER_CERT: ${MG_UI_BACKEND_HTTP_SERVER_CERT}
-      MG_BACKEND_HTTP_SERVER_KEY: ${MG_UI_BACKEND_HTTP_SERVER_KEY}
-      MG_BACKEND_DB_HOST: ${MG_UI_BACKEND_DB_HOST}
-      MG_BACKEND_DB_PORT: ${MG_UI_BACKEND_DB_PORT}
-      MG_BACKEND_DB_USER: ${MG_UI_BACKEND_DB_USER}
-      MG_BACKEND_DB_PASS: ${MG_UI_BACKEND_DB_PASS}
-      MG_BACKEND_DB_NAME: ${MG_UI_BACKEND_DB_NAME}
-      MG_BACKEND_DB_SSL_MODE: ${MG_UI_BACKEND_DB_SSL_MODE}
-      MG_BACKEND_DB_SSL_CERT: ${MG_UI_BACKEND_DB_SSL_CERT}
-      MG_BACKEND_DB_SSL_KEY: ${MG_UI_BACKEND_DB_SSL_KEY}
-      MG_BACKEND_DB_SSL_ROOT_CERT: ${MG_UI_BACKEND_DB_SSL_ROOT_CERT}
-      MG_BACKEND_INSTANCE_ID: ${MG_UI_BACKEND_INSTANCE_ID}
-      ATOM_URL: ${ATOM_URL}
-      ATOM_SERVICE_USERNAME: ${ATOM_SERVICE_USERNAME}
-      ATOM_SERVICE_SECRET: ${ATOM_SERVICE_SECRET}
-      ATOM_TIMEOUT: ${ATOM_TIMEOUT}
-      MG_UI_VERIFICATION_TLS: ${MG_UI_VERIFICATION_TLS}
-      MG_UI_CONTENT_TYPE: ${MG_UI_CONTENT_TYPE}
-      MG_READER_URL: ${MG_READER_URL}
-      MG_CHANNELS_GRPC_URL: ${MG_CHANNELS_GRPC_URL}
-      MG_CHANNELS_GRPC_TIMEOUT: ${MG_CHANNELS_GRPC_TIMEOUT}
-      MG_CHANNELS_GRPC_CLIENT_CERT: ${MG_CHANNELS_GRPC_CLIENT_CERT:+/channels-grpc-client.crt}
-      MG_CHANNELS_GRPC_CLIENT_KEY: ${MG_CHANNELS_GRPC_CLIENT_KEY:+/channels-grpc-client.key}
-      MG_CHANNELS_GRPC_SERVER_CA_CERTS: ${MG_CHANNELS_GRPC_SERVER_CA_CERTS:+/channels-grpc-server-ca.crt}
-      MG_TIMESCALE_READER_GRPC_URL: ${MG_TIMESCALE_READER_GRPC_URL}
-      MG_TIMESCALE_READER_GRPC_TIMEOUT: ${MG_TIMESCALE_READER_GRPC_TIMEOUT}
-      MG_TIMESCALE_READER_GRPC_CLIENT_CERT: ${MG_TIMESCALE_READER_GRPC_CLIENT_CERT:+/readers-grpc-client.crt}
-      MG_TIMESCALE_READER_GRPC_CLIENT_KEY: ${MG_TIMESCALE_READER_GRPC_CLIENT_KEY:+/readers-grpc-client.key}
-      MG_TIMESCALE_READER_GRPC_SERVER_CA_CERTS: ${MG_TIMESCALE_READER_GRPC_SERVER_CA_CERTS:+/readers-grpc-server-ca.crt}
-      MG_SDK_RULES_ENGINE_URL: ${MG_RE_URL}
-      MG_SDK_REPORTS_URL: ${MG_REPORTS_URL}
-      MG_BACKEND_OBJECT_STORAGE_REGION: ${MG_BACKEND_OBJECT_STORAGE_REGION}
-      MG_BACKEND_OBJECT_STORAGE_BUCKET: ${MG_BACKEND_OBJECT_STORAGE_BUCKET}
-      MG_BACKEND_OBJECT_STORAGE_ENDPOINT: ${MG_BACKEND_OBJECT_STORAGE_ENDPOINT}
-      MG_BACKEND_OBJECT_STORAGE_USE_PATH_STYLE: ${MG_BACKEND_OBJECT_STORAGE_USE_PATH_STYLE}
-      MG_BACKEND_OBJECT_STORAGE_PRESIGN_ENDPOINT: ${MG_BACKEND_OBJECT_STORAGE_PRESIGN_ENDPOINT}
-      MG_BACKEND_OBJECT_STORAGE_ACCESS_KEY: ${MG_BACKEND_OBJECT_STORAGE_ACCESS_KEY}
-      MG_BACKEND_OBJECT_STORAGE_SECRET_KEY: ${MG_BACKEND_OBJECT_STORAGE_SECRET_KEY}
-      MG_BACKEND_OBJECT_STORAGE_TTL: ${MG_BACKEND_OBJECT_STORAGE_TTL}
-      MG_BACKEND_OBJECT_STORAGE_READ_TTL: ${MG_BACKEND_OBJECT_STORAGE_READ_TTL}
-      MG_JAEGER_URL: ${MG_JAEGER_URL}
-      MG_JAEGER_TRACE_RATIO: ${MG_JAEGER_TRACE_RATIO}
-    depends_on:
-      atom:
-        condition: service_started
-      ui-backend-db:
-        condition: service_healthy
-      seaweedfs-s3:
-        condition: service_started
-    volumes:
-      # Channels gRPC client certificates
-      - type: bind
-        source: ${MG_CHANNELS_GRPC_CLIENT_CERT:-./ssl/placeholder}
-        target: /channels-grpc-client.crt
-        bind:
-          create_host_path: true
-      - type: bind
-        source: ${MG_CHANNELS_GRPC_CLIENT_KEY:-./ssl/placeholder}
-        target: /channels-grpc-client.key
-        bind:
-          create_host_path: true
-      - type: bind
-        source: ${MG_CHANNELS_GRPC_SERVER_CA_CERTS:-./ssl/placeholder}
-        target: /channels-grpc-server-ca.crt
-        bind:
-          create_host_path: true
-      # Reader gRPC client certificates
-      - type: bind
-        source: ${MG_TIMESCALE_READER_GRPC_CLIENT_CERT:-./ssl/placeholder}
-        target: /readers-grpc-client.crt
-        bind:
-          create_host_path: true
-      - type: bind
-        source: ${MG_TIMESCALE_READER_GRPC_CLIENT_KEY:-./ssl/placeholder}
-        target: /readers-grpc-client.key
-        bind:
-          create_host_path: true
-      - type: bind
-        source: ${MG_TIMESCALE_READER_GRPC_SERVER_CA_CERTS:-./ssl/placeholder}
-        target: /readers-grpc-server-ca.crt
-        bind:
-          create_host_path: true
-
-  ui-backend-db:
-    image: docker.io/postgres:18.4-alpine3.24
-    container_name: magistrala-ui-backend-db
     restart: on-failure
-    command: postgres -c "max_connections=${MG_POSTGRES_MAX_CONNECTIONS}"
-    environment:
-      PGDATA: /var/lib/postgresql/data
-      POSTGRES_USER: ${MG_UI_BACKEND_DB_USER}
-      POSTGRES_PASSWORD: ${MG_UI_BACKEND_DB_PASS}
-      POSTGRES_DB: ${MG_UI_BACKEND_DB_NAME}
-      MG_POSTGRES_MAX_CONNECTIONS: ${MG_POSTGRES_MAX_CONNECTIONS}
-    ports:
-      - 6008:5432
     networks:
       - magistrala-base-net
-    volumes:
-      - magistrala-ui-backend-db-volume:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 3s
-      retries: 60
-
-  seaweedfs-s3:
-    image: chrislusf/seaweedfs:4.40
-    container_name: magistrala-seaweedfs-s3
-    command: server -s3 -s3.config=/etc/seaweedfs/s3.json -dir=/data
-    ports:
-      - "8333:8333"
-      - "9333:9333"
-      - "19333:19333"
-      - "8888:8888"
-    volumes:
-      - ./data/seaweedfs:/data
-      - ./seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
-    networks:
-      - magistrala-base-net
-
-  # Creates the image bucket with the broker's own image rather than pulling a
-  # second one. An aws-cli here cost a 130 MB image for a single call, and it
-  # was the only untagged reference in this file, so what it resolved to
-  # depended on the day it was pulled.
-  seaweedfs-init:
-    image: chrislusf/seaweedfs:4.40
-    container_name: magistrala-seaweedfs-init
-    entrypoint: /bin/sh
-    depends_on:
-      - seaweedfs-s3
-    command:
-      - -c
-      - |
-        set -eu
-        # weed shell blocks indefinitely against an unreachable master, so the
-        # wait is a port check and every weed call is bounded; left to itself it
-        # would hang this container rather than fail it.
-        #
-        # 60 ticks is ~2 minutes while the store is merely slow to boot, and
-        # ~3 minutes to give up when it never appears, since a failing lookup
-        # costs about a second on top of the sleep.
-        tick=0;
-        while ! nc -z seaweedfs-s3 9333 2>/dev/null; do
-          tick=$$((tick + 1));
-          if [ $$tick -ge 60 ]; then
-            echo "[INIT] SeaweedFS master did not come up" >&2;
-            exit 1;
-          fi;
-          sleep 2;
-        done;
-        printf 's3.bucket.create -name %s\n' "$${BUCKET}" > /tmp/create.cmd;
-        printf 's3.bucket.list\n' > /tmp/list.cmd;
-        try=0;
-        while [ $$try -lt 3 ]; do
-          try=$$((try + 1));
-          timeout 20 weed shell -master seaweedfs-s3:9333 < /tmp/create.cmd > /tmp/create.out 2>&1 || true;
-          timeout 20 weed shell -master seaweedfs-s3:9333 < /tmp/list.cmd > /tmp/list.out 2>/dev/null || true;
-          # s3.bucket.create reports success even for an existing bucket, and
-          # weed shell exits 0 whatever the command did, so the listing is the
-          # only trustworthy signal that the bucket is really there.
-          if awk -v b="$${BUCKET}" '{sub(/^[ \t]+/,""); split($$0,f,/[ \t]/); if (f[1]==b) found=1} END{exit !found}' /tmp/list.out; then
-            echo "[INIT] Bucket $${BUCKET} present.";
-            exit 0;
-          fi;
-          sleep 3;
-        done;
-        echo "[INIT] Bucket $${BUCKET} was not created after $$try attempts" >&2;
-        cat /tmp/create.out >&2;
-        exit 1
-    networks:
-      - magistrala-base-net
-    environment:
-      BUCKET: ${MG_BACKEND_OBJECT_STORAGE_BUCKET}
 
   timescale:
     image: timescale/timescaledb:2.29.0-pg16-oss
@@ -695,7 +490,7 @@ services:
       timescale:
         condition: service_healthy
       atom:
-        condition: service_started
+        condition: service_healthy
     restart: on-failure
     environment:
       MG_TIMESCALE_READER_LOG_LEVEL: ${MG_TIMESCALE_READER_LOG_LEVEL}
@@ -797,6 +592,7 @@ services:
       MG_TIMESCALE_SSL_KEY: ${MG_TIMESCALE_SSL_KEY}
       MG_TIMESCALE_SSL_ROOT_CERT: ${MG_TIMESCALE_SSL_ROOT_CERT}
       MG_MESSAGE_BROKER_URL: ${MG_TIMESCALE_WRITER_BROKER_URL}
+      MG_WRITERS_STREAM: ${MG_WRITERS_STREAM}
       MG_TIMESCALE_WRITER_BROKER_CLIENT_CERT: ${MG_TIMESCALE_WRITER_BROKER_CLIENT_CERT}
       MG_TIMESCALE_WRITER_BROKER_CLIENT_KEY: ${MG_TIMESCALE_WRITER_BROKER_CLIENT_KEY}
       MG_TIMESCALE_WRITER_BROKER_CA_CERTS: ${MG_TIMESCALE_WRITER_BROKER_CA_CERTS}
@@ -811,7 +607,7 @@ services:
     volumes:
       - ./addons/timescale-writer/config.toml:${MG_TIMESCALE_WRITER_CONFIG_PATH}
       # The URI SAN in this client certificate identifies the Timescale writer
-      # to the FluxMQ local listener; the broker ACL only permits `writers`.
+      # to the FluxMQ local listener; the broker lets it do nothing but read messages.
       - ./ssl/certs/timescale-writer-fluxmq-client.crt:${MG_TIMESCALE_WRITER_BROKER_CLIENT_CERT}:ro
       - ./ssl/certs/timescale-writer-fluxmq-client.key:${MG_TIMESCALE_WRITER_BROKER_CLIENT_KEY}:ro
       - ./ssl/certs/ca.crt:${MG_TIMESCALE_WRITER_BROKER_CA_CERTS}:ro
@@ -842,6 +638,7 @@ services:
       MG_TIMESCALE_SSL_KEY: ${MG_TIMESCALE_SSL_KEY}
       MG_TIMESCALE_SSL_ROOT_CERT: ${MG_TIMESCALE_SSL_ROOT_CERT}
       MG_MESSAGE_BROKER_URL: ${MG_TIMESCALE_WRITER_BROKER_URL}
+      MG_WRITERS_STREAM: ${MG_WRITERS_STREAM}
       MG_TIMESCALE_WRITER_BROKER_CLIENT_CERT: ${MG_TIMESCALE_WRITER_BROKER_CLIENT_CERT}
       MG_TIMESCALE_WRITER_BROKER_CLIENT_KEY: ${MG_TIMESCALE_WRITER_BROKER_CLIENT_KEY}
       MG_TIMESCALE_WRITER_BROKER_CA_CERTS: ${MG_TIMESCALE_WRITER_BROKER_CA_CERTS}
@@ -868,6 +665,8 @@ services:
   re-db:
     image: docker.io/postgres:18.4-alpine3.24
     container_name: magistrala-re-db
+    # Not ported to Atom v2 yet: docker compose --profile ee
+    profiles: [ee]
     restart: on-failure
     command: postgres -c "max_connections=${MG_POSTGRES_MAX_CONNECTIONS}"
     environment:
@@ -885,11 +684,13 @@ services:
   re:
     image: ghcr.io/absmach/magistrala/re:${MG_RELEASE_TAG}
     container_name: magistrala-re
+    # Not ported to Atom v2 yet: docker compose --profile ee
+    profiles: [ee]
     depends_on:
       re-db:
         condition: service_started
       atom:
-        condition: service_started
+        condition: service_healthy
       nginx:
         condition: service_started
     restart: on-failure
@@ -968,6 +769,8 @@ services:
   alarms-db:
     image: docker.io/postgres:18.4-alpine3.24
     container_name: magistrala-alarms-db
+    # Not ported to Atom v2 yet: docker compose --profile ee
+    profiles: [ee]
     restart: on-failure
     command: postgres -c "max_connections=${MG_POSTGRES_MAX_CONNECTIONS}"
     environment:
@@ -985,11 +788,13 @@ services:
   alarms:
     image: ghcr.io/absmach/magistrala/alarms:${MG_RELEASE_TAG}
     container_name: magistrala-alarms
+    # Not ported to Atom v2 yet: docker compose --profile ee
+    profiles: [ee]
     depends_on:
       alarms-db:
         condition: service_started
       atom:
-        condition: service_started
+        condition: service_healthy
       nginx:
         condition: service_started
       fluxmq-node1:
@@ -1042,6 +847,8 @@ services:
   reports-db:
     image: docker.io/postgres:18.4-alpine3.24
     container_name: magistrala-reports-db
+    # Not ported to Atom v2 yet: docker compose --profile ee
+    profiles: [ee]
     restart: on-failure
     command: postgres -c "max_connections=${MG_POSTGRES_MAX_CONNECTIONS}"
     environment:
@@ -1059,11 +866,13 @@ services:
   reports:
     image: ghcr.io/absmach/magistrala/reports:${MG_RELEASE_TAG}
     container_name: magistrala-reports
+    # Not ported to Atom v2 yet: docker compose --profile ee
+    profiles: [ee]
     depends_on:
       reports-db:
         condition: service_started
       atom:
-        condition: service_started
+        condition: service_healthy
       nginx:
         condition: service_started
     restart: on-failure
@@ -1129,6 +938,8 @@ services:
   pdf-generator:
     image: gotenberg/gotenberg:8.34.0
     container_name: magistrala-pdf
+    # Not ported to Atom v2 yet: docker compose --profile ee
+    profiles: [ee]
     restart: on-failure
     # Gotenberg leaks memory over time (upstream issues #987, #1169); the cap
     # keeps the OOM kill inside this container instead of stalling the host.
