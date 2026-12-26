@@ -22,7 +22,7 @@ Everyone has the password `atom-development`. There are five workspaces:
 |---|---|
 | Riverside Water | sharing: customers, field crews and a site manager; some 340 devices |
 | Northwind Energy | two substations and a bakery; some 210 devices |
-| Green Valley Farm | devices that take commands; some 170 of them |
+| Green Valley Farm | devices that take commands; some 170 of them, and the dashboard "Pumps" with switches for them |
 | Adria Smart City | size: 2,400 devices, 160 people, 70 channels, and one channel with 1,200 devices |
 | Empty workspace | what a new customer sees |
 
@@ -72,7 +72,8 @@ page at once.
 | `ui/dev` | stands in for those services while developing |
 
 Studio runs only Atom, so the messages in charts are made up there, and marked
-as sample data. To develop with real ones, point the UI at a running Magistrala:
+as sample data. A device that a switch turns on or off says a moment later that
+it did. To develop with real ones, point the UI at a running Magistrala:
 
 ```bash
 cd app/ui && npm install

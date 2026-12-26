@@ -63,6 +63,7 @@ Channel = [
 
 Dashboard = [
   { id = 660, workspace = 4, owner = 1051, name = "Today on the farm", shared = true, layout = '{"widgets":[{"type":"value","title":"Temperature","channel":"weather","measurement":"temperature","device":"FW-01"},{"type":"gauge","title":"Wind","channel":"weather","measurement":"wind_speed","device":"FW-01","min":0,"max":25},{"type":"value","title":"River pump","channel":"pumps","measurement":"pump_running","device":"FP-01"},{"type":"gauge","title":"Pressure at the well","channel":"pumps","measurement":"pressure","device":"FP-02","min":0,"max":8},{"type":"line","title":"Light","channel":"weather","measurement":"illuminance","width":6},{"type":"line","title":"Soil moisture","channel":"soil","measurement":"soil_moisture","width":6}]}' },
+  { id = 661, workspace = 4, owner = 1051, name = "Pumps", description = "Turn them on and off", shared = true, layout = '{"widgets":[{"type":"switch","title":"River pump","channel":"pumps","to":"pumps.commands","device":"FP-01","measurement":"pump_running"},{"type":"switch","title":"Well pump","channel":"pumps","to":"pumps.commands","device":"FP-02","measurement":"pump_running"},{"type":"switch","title":"Orchard pump","channel":"pumps","to":"pumps.commands","device":"FP-03","measurement":"pump_running"},{"type":"area","title":"Pressure","channel":"pumps","measurement":"pressure"}]}' },
 ]
 
 Membership = [

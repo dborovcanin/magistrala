@@ -39,6 +39,7 @@
 
   --on: var(--look-accent);
   --off: #e76e50;
+  --switch-off: color-mix(in oklab, var(--ink) 45%, var(--surface));
   --good: color-mix(in oklab, var(--look-accent) 74%, black);
   --warn: #8a5300;
   --bad: #cf1322;
@@ -1317,6 +1318,61 @@ button.link:hover {
 .from {
   font-size: var(--text-s);
 }
+
+/* A switch */
+
+.toggle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 0.5rem;
+  min-height: 100%;
+  text-align: center;
+}
+.toggle button {
+  flex: none;
+  width: 5.5rem;
+  height: 3rem;
+  padding: 4px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--switch-off);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.toggle button::before {
+  content: "";
+  display: block;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: var(--raised);
+  transition: translate 0.15s;
+}
+.toggle [aria-checked="true"] {
+  background: var(--on);
+}
+.toggle [aria-checked="true"]::before {
+  translate: 2.5rem;
+}
+.toggle .unknown::before {
+  translate: 1.25rem;
+}
+.toggle .waits {
+  animation: waits 1s infinite alternate;
+}
+.toggle button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+@keyframes waits {
+  to {
+    opacity: 0.5;
+  }
+}
+
 .from a {
   color: var(--ink-soft);
 }
@@ -1614,12 +1670,15 @@ button.link:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wait {
+  .wait,
+  .toggle .waits {
     animation: none;
   }
   .menu,
   .switch input,
-  .switch input::before {
+  .switch input::before,
+  .toggle button,
+  .toggle button::before {
     transition: none;
   }
 }

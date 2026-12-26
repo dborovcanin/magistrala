@@ -5,7 +5,7 @@
 
 import { type Box, COLUMNS, room, settle } from "./grid";
 
-export type WidgetKind = "line" | "area" | "bar" | "value" | "gauge" | "table";
+export type WidgetKind = "line" | "area" | "bar" | "value" | "gauge" | "table" | "switch";
 
 /** How wide and high a new one is, and how small it may be made. */
 export const SIZES: Record<WidgetKind, { w: number; h: number; least: [w: number, h: number] }> = {
@@ -15,6 +15,7 @@ export const SIZES: Record<WidgetKind, { w: number; h: number; least: [w: number
   value: { w: 3, h: 4, least: [2, 2] },
   gauge: { w: 3, h: 4, least: [2, 3] },
   table: { w: 6, h: 5, least: [3, 3] },
+  switch: { w: 3, h: 4, least: [2, 3] },
 };
 
 export interface Widget extends Partial<Box> {
@@ -28,6 +29,9 @@ export interface Widget extends Partial<Box> {
   /** Of a gauge. */
   min?: number;
   max?: number;
+  /** Of a switch: the channel its device listens on, where that is another one, by id or route. */
+  to?: string;
+  subtopic?: string;
   /** Of twelve columns, where it has no place yet. */
   width?: number;
 }

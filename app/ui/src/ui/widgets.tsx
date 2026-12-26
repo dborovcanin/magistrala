@@ -3,8 +3,8 @@
 
 // The charts of a dashboard, and choosing them.
 
-import { ChartArea, ChartColumn, ChartLine, CircleGauge, Hash, Table2 } from "lucide-react";
-import { memo, useMemo, useState } from "react";
+import { ChartArea, ChartColumn, ChartLine, CircleGauge, Hash, Table2, ToggleRight } from "lucide-react";
+import { memo, useId, useMemo, useState } from "react";
 import type * as atom from "../api/atom";
 import * as msg from "../api/messages";
 import { To, useRecords } from "../lib/app";
@@ -24,6 +24,7 @@ import { roundUp, type Widget, type WidgetKind } from "../lib/widgets";
 import { Chart, figure, said } from "./chart";
 import { Ago, Button, Dialog, Empty, Field } from "./kit";
 import { Picker } from "./picker";
+import { Toggle } from "./toggle";
 
 export const KINDS: Record<WidgetKind, { name: string; about: string; icon: typeof Hash }> = {
   line: { name: "Line chart", about: "Values over time", icon: ChartLine },
@@ -32,6 +33,7 @@ export const KINDS: Record<WidgetKind, { name: string; about: string; icon: type
   value: { name: "Value", about: "One number, the latest", icon: Hash },
   gauge: { name: "Gauge", about: "The latest, on a scale", icon: CircleGauge },
   table: { name: "Table", about: "The latest of everything", icon: Table2 },
+  switch: { name: "Switch", about: "Turns something on or off", icon: ToggleRight },
 };
 
 export const titleOf = (w: Widget, channel?: string | null) =>
@@ -70,14 +72,20 @@ const MOST_BARS = 12;
 export const WidgetView = memo(function WidgetView({
   widget: w,
   channel,
+  to,
   device,
+  still,
   span,
   now,
 }: {
   widget: Widget;
   channel?: atom.Row<"Channel">;
+  /** Where a switch sends to. */
+  to?: atom.Row<"Channel">;
   /** The one it is about, if it is about one. */
   device?: atom.Row<"Device">;
+  /** Only to look at, while it is arranged. */
+  still?: boolean;
   span: Span;
   now: number;
 }) {
@@ -120,6 +128,23 @@ export const WidgetView = memo(function WidgetView({
     if (!channel) return <Empty tight title="Its channel isn't there, or isn't shared with you." />;
     if (recent.isPending) return <span className="wait" style={{ height: "100%" }} />;
     if (recent.error) return <Empty tight title="Its messages can't be loaded now." />;
+    if (w.type === "switch") {
+      if (!asked || (!device && !newest))
+        return <Empty tight title="Its device isn't there, or isn't shared with you." />;
+      if (w.to && !to) return <Empty tight title="The channel it sends to isn't shared with you." />;
+      return (
+        <Toggle
+          title={title}
+          channel={channel.id}
+          to={to?.id ?? channel.id}
+          subtopic={w.subtopic}
+          device={asked}
+          measurement={w.measurement ?? "value"}
+          last={newest?.last}
+          still={still}
+        />
+      );
+    }
     if (!newest) return <Empty tight title="No messages in this time." />;
     switch (w.type) {
       case "line":
@@ -213,7 +238,7 @@ export const WidgetView = memo(function WidgetView({
     "aria-label": title,
   };
   return (
-    <section className="card widget">
+    <section className="card widget" inert={still}>
       {(!overTime || !all.length) && (
         <h3>
           <span className="cut">{title}</span>
@@ -230,7 +255,7 @@ export const WidgetView = memo(function WidgetView({
       {channel && (
         <p className="soft from cut">
           {all.length > room && `${room} of ${all.length} shown, `}
-          {w.type === "gauge" && newest && `${name(newest.line.device)}, `}
+          {(w.type === "gauge" || w.type === "switch") && newest && `${name(newest.line.device)}, `}
           <To to={`/channel/${channel.id}`}>{channel.name}</To>
           {recent.data?.sample && ", sample data"}
         </p>
@@ -272,6 +297,7 @@ function Arc(p: { title: string; value: number; min: number; max: number; unit?:
 const HINTS: Partial<Record<WidgetKind, string>> = {
   line: "Choose one, so that all lines are on the same scale.",
   area: "Choose one, so that all are on the same scale.",
+  switch: "What is turned on or off, as the device names it.",
 };
 
 const chosen = (
@@ -298,7 +324,7 @@ export function WidgetDialog({
   onClose: () => void;
 }) {
   const [now, setNow] = useState(widget);
-  const channels = useNamed("Channel", [now?.channel]);
+  const channels = useNamed("Channel", [now?.channel, now?.to]);
   const channel = channels.of(now?.channel);
   const devices = useNamed("Device", [now?.device]);
   const set = (change: Partial<Widget>) => setNow(w => w && { ...w, ...change });
@@ -358,7 +384,10 @@ export function WidgetDialog({
               />
             )}
           </Field>
-          <Field label="Channel">
+          <Field
+            label="Channel"
+            hint={now.type === "switch" ? "Where the device says whether it is on." : undefined}
+          >
             {p => (
               <Picker
                 {...p}
@@ -368,12 +397,12 @@ export function WidgetDialog({
               />
             )}
           </Field>
-          <Field label="Device (optional)">
+          <Field label={now.type === "switch" ? "Device" : "Device (optional)"}>
             {p => (
               <Picker
                 {...p}
                 kind="device"
-                placeholder="All that send to it"
+                placeholder={now.type === "switch" ? undefined : "All that send to it"}
                 value={chosen(now.device, devices.of(now.device), devices.ready, "A device you can't see")}
                 onChange={o => set({ device: o?.id })}
               />
@@ -386,9 +415,37 @@ export function WidgetDialog({
                 channel={channel?.id}
                 value={now.measurement}
                 onChange={measurement => set({ measurement })}
+                onoff={now.type === "switch"}
               />
             )}
           </Field>
+          {now.type === "switch" && (
+            <>
+              <Field
+                label="Send to (optional)"
+                hint="The channel the device listens on, where that is another."
+              >
+                {p => (
+                  <Picker
+                    {...p}
+                    kind="channel"
+                    value={chosen(now.to, channels.of(now.to), channels.ready, "A channel you can't see")}
+                    onChange={o => set({ to: o?.id })}
+                  />
+                )}
+              </Field>
+              <Field label="Subtopic (optional)" hint="Such as pump/state">
+                {p => (
+                  <input
+                    {...p}
+                    className="input"
+                    value={now.subtopic ?? ""}
+                    onChange={e => set({ subtopic: e.target.value.trim() || undefined })}
+                  />
+                )}
+              </Field>
+            </>
+          )}
           {now.type === "gauge" && (
             <>
               <Edge label="Lowest" value={now.min} onChange={min => set({ min })} />
@@ -397,7 +454,11 @@ export function WidgetDialog({
           )}
         </div>
         <div className="row">
-          <Button type="submit" look="main" disabled={!now.channel}>
+          <Button
+            type="submit"
+            look="main"
+            disabled={!now.channel || (now.type === "switch" && !(now.device && now.measurement))}
+          >
             {widget ? "Change it" : "Add it"}
           </Button>
           <Button look="quiet" onClick={widget ? onClose : () => setNow(undefined)}>
@@ -433,15 +494,38 @@ function Measurement({
   channel,
   value,
   onChange,
+  onoff,
   ...input
 }: {
   id: string;
   channel?: string;
   value?: string;
   onChange: (v?: string) => void;
+  /** Only what is on or off, or another name: nobody may have said it yet. */
+  onoff?: boolean;
 }) {
   const recent = useMessages(channel, "30d", started);
-  const names = [...new Set(msg.lines(recent.data?.messages ?? []).map(nameOfLine))];
+  const list = useId();
+  const lines = msg.lines(recent.data?.messages ?? []).filter(l => !onoff || l.onoff);
+  const names = [...new Set(lines.map(nameOfLine))];
+  if (onoff)
+    return (
+      <>
+        <input
+          {...input}
+          className="input"
+          list={list}
+          autoComplete="off"
+          value={value ?? ""}
+          onChange={e => onChange(e.target.value.trim() || undefined)}
+        />
+        <datalist id={list}>
+          {names.sort().map(n => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
+      </>
+    );
   if (value && !names.includes(value)) names.push(value);
   return (
     <select

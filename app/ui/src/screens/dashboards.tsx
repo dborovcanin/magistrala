@@ -227,7 +227,7 @@ export function Dashboard() {
   const { widgets, keep, problem } = useKept(dashboard.data);
   const channels = useNamed(
     "Channel",
-    widgets.map(w => w.channel),
+    widgets.flatMap(w => [w.channel, w.to]),
   );
   const devices = useNamed(
     "Device",
@@ -402,7 +402,9 @@ export function Dashboard() {
                       <WidgetView
                         widget={w}
                         channel={channels.of(w.channel)}
+                        to={channels.of(w.to)}
                         device={devices.of(w.device)}
+                        still={editing}
                         span={span}
                         now={now}
                       />
