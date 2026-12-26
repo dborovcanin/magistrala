@@ -22,6 +22,17 @@ var ErrInvalidBearerToken = errors.New("invalid bearer token")
 
 const jwksCacheDuration = 5 * time.Minute
 
+// TokenClaims says whose a token is.
+type TokenClaims struct {
+	SubjectID string
+	SessionID string
+	TenantID  string
+	ExpiresAt int64
+	IssuedAt  int64
+}
+
+// TokenVerifier checks the tokens people send: a session token by its
+// signature, and an access token by asking Atom.
 type TokenVerifier struct {
 	jwksURL    string
 	issuer     string
@@ -51,7 +62,10 @@ func NewTokenVerifier(cfg Config) *TokenVerifier {
 
 func (v *TokenVerifier) VerifyTokenClaims(ctx context.Context, token string) (TokenClaims, error) {
 	if strings.HasPrefix(token, "atom_") {
-		res, err := v.client.Introspect(ctx, token)
+		res, err := v.client.WithToken(token).Introspect(ctx)
+		if errors.Is(err, ErrUnavailable) {
+			return TokenClaims{}, err
+		}
 		if err != nil || !res.Active || res.EntityID == "" {
 			return TokenClaims{}, ErrInvalidBearerToken
 		}
@@ -110,12 +124,12 @@ func (v *TokenVerifier) fetchJWKS(ctx context.Context, force bool) (jwk.Set, err
 	req.Header.Set("Accept", "application/json")
 	res, err := v.httpClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(res.Body, 1024))
-		return nil, fmt.Errorf("fetch atom jwks: status=%d body=%s", res.StatusCode, string(body))
+		return nil, fmt.Errorf("%w: fetch jwks: status=%d body=%s", ErrUnavailable, res.StatusCode, string(body))
 	}
 	body, err := io.ReadAll(res.Body)
 	if err != nil {

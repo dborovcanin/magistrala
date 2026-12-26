@@ -8,348 +8,274 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 )
 
-// ErrGatewaysConflict means the device's gateways attribute no longer
-// matches expectedCurrent — the caller's view was stale, so nothing was written.
-var ErrGatewaysConflict = errors.New("atom: device gateways changed since last read")
+// ErrGatewaysConflict means that the gateways of a device are not the ones the
+// caller expected, so nothing was written.
+var ErrGatewaysConflict = errors.New("the device's gateways changed since they were read")
 
-// ErrGatewayCannotHaveGateways means the write being validated would leave a
-// device both a gateway and reachable through gateways of its own. Decided:
-// gateways do not chain -- a device with AttributeIsGateway set may not
-// declare AttributeGateways, and vice versa. See ValidateGatewayChain.
-var ErrGatewayCannotHaveGateways = errors.New("atom: a gateway cannot declare its own gateways")
+// ErrGatewayChain means that a gateway was to be reached through a gateway.
+// Atom's rules refuse it; checking first says why.
+var ErrGatewayChain = errors.New("gateways do not chain: a gateway has no gateways of its own, and only a gateway can be one")
 
-// AttributeGateways is a device's own list of the gateways it relays
-// through (spec §8 A12). Two invariants apply, and nothing enforces either
-// at the type level -- every writer of this attribute (and of
-// AttributeIsGateway) is responsible for upholding both itself:
-//
-//  1. Every id named here must have AttributeIsGateway set on its own
-//     entity -- readAuthorizer's R1 scope leg trusts a held device's
-//     publisher identity unconditionally whenever is_gateway is false, so
-//     an id named here without it reopens finding 02's cross-tenant leak
-//     (Q1). Call MarkGateways with the ids it names immediately after
-//     writing, or use GatewaysDeclared to find them.
-//  2. A device may not carry both this attribute (non-empty) and
-//     AttributeIsGateway=true -- gateways do not chain (architecture.md §8
-//     A15). Call ValidateGatewayChain with the values about to be persisted
-//     before writing them.
-//
-// As of this writing the writers are SetDeviceGateways (this file) and the
-// CLI's device create/update commands (cli/devices.go) -- a new one
-// (another service, the SDK, a future API handler) must do the same or
-// these invariants silently break for it. Exported (T2) so that a new
-// writer can actually find this contract in godoc, rather than needing to
-// already know an unexported identifier exists to look for it.
-const AttributeGateways = "gateways"
+const (
+	fieldDevice  = "device"
+	fieldGateway = "gateway"
+)
 
-// AttributeIsGateway marks a device as a gateway (spec §8 A12) — a gateway
-// is not a separate entity kind, just a device with this set. Exported
-// alongside AttributeGateways: see its doc comment above for the two
-// invariants this attribute is half of.
-const AttributeIsGateway = "is_gateway"
+// Device is a thing that produces or takes data.
+type Device struct {
+	ID        string `json:"id,omitempty"`
+	Workspace string `json:"tenant,omitempty"`
+	Name      string `json:"name,omitempty"`
+	// ExternalID is the serial, which messages carry. It is unique in the
+	// workspace and kept exactly as written.
+	ExternalID string `json:"external_id,omitempty"`
+	Status     string `json:"status,omitempty"`
+	// IsGateway means that it publishes for devices that cannot reach the
+	// platform themselves.
+	IsGateway         bool            `json:"isGateway"`
+	DeviceTypeVersion string          `json:"deviceTypeVersion,omitempty"`
+	Tags              string          `json:"tags,omitempty"`
+	Metadata          json.RawMessage `json:"metadata,omitempty"`
+}
 
-// SetDeviceGateways replaces a device's entire gateway list, preserving its
-// other attributes. expectedCurrent must match what DeviceGateways would
-// return right now (order independent) or it fails with ErrGatewaysConflict
-// — Atom has no compare-and-swap, so this only narrows the race window, not
-// closes it.
-//
-// The comparison is against the same live, since-deleted-gateways-dropped
-// view DeviceGateways returns, not the raw stored attribute: every caller
-// reads expectedCurrent from DeviceGateways, so once a declared gateway is
-// deleted the raw attribute and that live view disagree permanently, and
-// comparing against the raw one would fail this call forever with no way to
-// retry into success.
-func (c *Client) SetDeviceGateways(ctx context.Context, deviceID string, gatewayIDs, expectedCurrent []string) error {
-	device, err := c.GetEntity(ctx, deviceID)
+// DeviceUpdate changes the fields that are set, and only them.
+type DeviceUpdate struct {
+	Name              *string         `json:"name"`
+	ExternalID        *string         `json:"external_id"`
+	IsGateway         *bool           `json:"isGateway"`
+	DeviceTypeVersion *string         `json:"deviceTypeVersion"`
+	Tags              *string         `json:"tags"`
+	Metadata          json.RawMessage `json:"metadata"`
+}
+
+// record is what the app keeps of a device. Atom keeps the name itself.
+func (u DeviceUpdate) record() map[string]any {
+	values := map[string]any{}
+	if u.ExternalID != nil {
+		values["external_id"] = omitEmpty(*u.ExternalID)
+	}
+	if u.IsGateway != nil {
+		values["isGateway"] = *u.IsGateway
+	}
+	if u.DeviceTypeVersion != nil {
+		values["deviceTypeVersion"] = omitEmpty(*u.DeviceTypeVersion)
+	}
+	if u.Tags != nil {
+		values["tags"] = omitEmpty(*u.Tags)
+	}
+	if len(u.Metadata) > 0 {
+		values["metadata"] = jsonText(u.Metadata)
+	}
+	return values
+}
+
+// CreateDevice registers a device in its workspace: the entity, its membership
+// (without which it is refused everything) and what the app keeps of it. When
+// a later step fails, the entity is removed again.
+func (c *Client) CreateDevice(ctx context.Context, device Device) (Device, error) {
+	if device.Workspace == "" {
+		return Device{}, badRequest("a device needs a workspace")
+	}
+	entity, err := c.CreateEntity(ctx, Entity{
+		Kind: KindDevice, Name: device.Name, ExternalID: device.ExternalID, TenantID: device.Workspace,
+	})
+	if err != nil {
+		return Device{}, err
+	}
+	created, err := c.completeDevice(ctx, entity.ID, device)
+	if err == nil {
+		return created, nil
+	}
+	if undo := c.DeleteEntity(context.WithoutCancel(ctx), entity.ID); undo != nil {
+		return Device{}, errors.Join(err, fmt.Errorf("device %s is left half registered: %w", entity.ID, undo))
+	}
+	return Device{}, err
+}
+
+func (c *Client) completeDevice(ctx context.Context, id string, device Device) (Device, error) {
+	if err := c.SetMember(ctx, device.Workspace, id); err != nil {
+		return Device{}, err
+	}
+	values := DeviceUpdate{Metadata: device.Metadata}
+	if device.IsGateway {
+		values.IsGateway = &device.IsGateway
+	}
+	if device.DeviceTypeVersion != "" {
+		values.DeviceTypeVersion = &device.DeviceTypeVersion
+	}
+	if device.Tags != "" {
+		values.Tags = &device.Tags
+	}
+	return c.UpdateDevice(ctx, device.Workspace, id, values)
+}
+
+// GetDevice returns one device. Without a workspace, Atom is asked for it.
+func (c *Client) GetDevice(ctx context.Context, workspace, id string) (Device, error) {
+	workspace, err := c.workspaceOf(ctx, workspace, id)
+	if err != nil {
+		return Device{}, err
+	}
+	return Get[Device](ctx, c, workspace, ModelDevice, id)
+}
+
+// ListDevices lists the devices of a workspace the caller may read.
+func (c *Client) ListDevices(ctx context.Context, workspace string, q Query) (Page[Device], error) {
+	return List[Device](ctx, c, workspace, ModelDevice, q)
+}
+
+// UpdateDevice changes a device. Without a workspace, Atom is asked for it.
+func (c *Client) UpdateDevice(ctx context.Context, workspace, id string, update DeviceUpdate) (Device, error) {
+	workspace, err := c.workspaceOf(ctx, workspace, id)
+	if err != nil {
+		return Device{}, err
+	}
+	if values := update.record(); len(values) > 0 {
+		if _, err := c.Write(ctx, workspace, UpdateRecord(ModelDevice, id, values)); err != nil {
+			return Device{}, err
+		}
+	}
+	if update.Name != nil {
+		if _, err := c.UpdateEntity(ctx, id, Entity{Name: *update.Name}); err != nil {
+			return Device{}, err
+		}
+	}
+	return Get[Device](ctx, c, workspace, ModelDevice, id)
+}
+
+func (c *Client) workspaceOf(ctx context.Context, workspace, entityID string) (string, error) {
+	if workspace != "" {
+		return workspace, nil
+	}
+	entity, err := c.GetEntity(ctx, entityID)
+	if err != nil {
+		return "", err
+	}
+	if entity.TenantID == "" {
+		return "", badRequest("the device is in no workspace")
+	}
+	return entity.TenantID, nil
+}
+
+// GatewayLink says that a device can be reached through a gateway. It gives
+// nobody access to anything.
+type GatewayLink struct {
+	ID      string `json:"id,omitempty"`
+	Device  string `json:"device,omitempty"`
+	Gateway string `json:"gateway,omitempty"`
+	// Address is where the device is on the gateway's own bus.
+	Address json.RawMessage `json:"address,omitempty"`
+}
+
+// DeviceGateways returns the ids of the gateways a device is reached through.
+func (c *Client) DeviceGateways(ctx context.Context, workspace, deviceID string) ([]string, error) {
+	links, err := c.gatewayLinks(ctx, workspace, fieldDevice, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(links))
+	for _, link := range links {
+		ids = append(ids, link.Gateway)
+	}
+	return ids, nil
+}
+
+// SetDeviceGateways makes gatewayIDs the only gateways of a device. Links that
+// stay keep their address. The gateways must be expected before, in any order,
+// or it fails with ErrGatewaysConflict.
+func (c *Client) SetDeviceGateways(ctx context.Context, workspace, deviceID string, gatewayIDs, expected []string) error {
+	links, err := c.gatewayLinks(ctx, workspace, fieldDevice, deviceID)
 	if err != nil {
 		return err
 	}
-	if err := c.checkGatewaysCurrent(ctx, device, expectedCurrent); err != nil {
-		return err
+	current := make(map[string]string, len(links))
+	for _, link := range links {
+		current[link.Gateway] = link.ID
 	}
-	isGateway, _ := device.Attributes[AttributeIsGateway].(bool)
-	if err := ValidateGatewayChain(deviceID, isGateway, gatewayIDs); err != nil {
-		return err
-	}
-
-	if err := c.MarkGateways(ctx, gatewayIDs); err != nil {
-		return err
+	if !sameKeys(current, expected) {
+		return ErrGatewaysConflict
 	}
 
-	// Re-read rather than reuse the snapshot taken above (S1): MarkGateways
-	// can take a while -- a batched read plus up to one UpdateEntity per
-	// unflagged gateway -- the widest gap this function has ever had
-	// between checking and writing, so a concurrent edit to deviceID's own
-	// attributes (this call's own gateways write aside) can land in it.
-	// ValidateGatewayChain above already rejects deviceID naming itself in
-	// gatewayIDs, so unlike before that check existed, MarkGateways can no
-	// longer have written to deviceID itself as a side effect here -- this
-	// re-read exists solely to narrow the race window, not to recover a
-	// self-write.
-	device, err = c.GetEntity(ctx, deviceID)
-	if err != nil {
+	wanted := slices.Compact(slices.Sorted(slices.Values(gatewayIDs)))
+	if err := c.checkGateways(ctx, workspace, deviceID, wanted); err != nil {
 		return err
 	}
-	// Re-check against this re-read too (S1): the check above only covers
-	// the read at the top; without checking again here, a concurrent
-	// SetDeviceGateways landing in that window is visible in this re-read
-	// but gets silently overwritten by the write below regardless --
-	// exactly the outcome ErrGatewaysConflict exists to report. This still
-	// cannot close the race against a genuinely concurrent edit landing
-	// after this second check — Atom has no compare-and-swap — but it
-	// shrinks the uncovered window back down to the same check-to-write gap
-	// that existed before MarkGateways was introduced.
-	if err := c.checkGatewaysCurrent(ctx, device, expectedCurrent); err != nil {
-		return err
+	var writes []Write
+	for _, link := range links {
+		if !slices.Contains(wanted, link.Gateway) {
+			writes = append(writes, DeleteRecord(ModelGatewayLink, link.ID))
+		}
 	}
-
-	attrs := cloneAttributes(device.Attributes)
-	attrs[AttributeGateways] = gatewayIDs
-	_, err = c.UpdateEntity(ctx, deviceID, Entity{Attributes: attrs})
+	for _, id := range wanted {
+		if _, linked := current[id]; !linked {
+			writes = append(writes, CreateRecord(ModelGatewayLink, map[string]any{fieldDevice: deviceID, fieldGateway: id}))
+		}
+	}
+	_, err = c.Write(ctx, workspace, writes...)
+	// Somebody else added or removed one of the same links meanwhile.
+	if IsConflict(err) {
+		return fmt.Errorf("%w: %w", ErrGatewaysConflict, err)
+	}
 	return err
 }
 
-// ValidateGatewayChain rejects a write that would leave deviceID both a
-// gateway and reachable through gateways of its own (architecture.md §8
-// A15: gateways do not chain). isGateway and gatewayIDs are the
-// AttributeIsGateway and AttributeGateways values the write in progress is
-// about to persist for deviceID -- not necessarily what is stored today.
-//
-// Self-reference -- deviceID present in gatewayIDs -- is rejected by the
-// same rule: MarkGateways would flag deviceID itself is_gateway as a side
-// effect of writing gatewayIDs, which is exactly the state this guards
-// against, whether or not isGateway was already true going in.
-func ValidateGatewayChain(deviceID string, isGateway bool, gatewayIDs []string) error {
+func (c *Client) checkGateways(ctx context.Context, workspace, deviceID string, gatewayIDs []string) error {
 	if len(gatewayIDs) == 0 {
 		return nil
 	}
-	if isGateway {
-		return ErrGatewayCannotHaveGateways
+	if slices.Contains(gatewayIDs, deviceID) {
+		return ErrGatewayChain
 	}
-	for _, id := range gatewayIDs {
-		if id == deviceID {
-			return ErrGatewayCannotHaveGateways
-		}
-	}
-	return nil
-}
-
-// checkGatewaysCurrent reports ErrGatewaysConflict if device's live gateway
-// set no longer matches expectedCurrent -- the guard SetDeviceGateways runs
-// both before starting its work and again immediately before it writes, so
-// the check actually covers the data being written rather than a snapshot
-// superseded by the time in between (S1).
-func (c *Client) checkGatewaysCurrent(ctx context.Context, device Entity, expectedCurrent []string) error {
-	current, err := c.liveGateways(ctx, attrStrings(device.Attributes, AttributeGateways))
+	page, err := c.ListDevices(ctx, workspace, Query{Filters: []Filter{AnyOf(keyID, append([]string{deviceID}, gatewayIDs...))}})
 	if err != nil {
 		return err
 	}
-	if !sameStringSet(current, expectedCurrent) {
-		return ErrGatewaysConflict
-	}
-	return nil
-}
-
-// MarkGateways sets attributes.is_gateway on every id in gatewayIDs that
-// does not already have it. is_gateway is otherwise entirely manual —
-// operators set it themselves when creating or updating a device (see
-// cli/devices.go) — so without this, the two facts that identify a gateway
-// can drift apart: a device can be named in another device's gateways list,
-// making it a real relay, while its own is_gateway attribute stays unset
-// because whoever created it never flagged it. readAuthorizer's R1 scope
-// leg trusts a held device's publisher identity unconditionally whenever
-// is_gateway is false, so that drift reopened finding 02's cross-tenant
-// leak for any gateway an operator forgot to flag (Q1).
-//
-// This only ever sets the flag, never clears it: always setting rather than
-// reconciling both directions means a device dropped from every gateways
-// list simply keeps a flag it no longer strictly needs — the safe direction
-// to be wrong in, unlike the leak this closes.
-//
-// Exported (P3) because SetDeviceGateways is not the only place in this
-// repo that can establish the relationship: the CLI's device create/update
-// commands unmarshal arbitrary Entity JSON and write it straight through,
-// bypassing SetDeviceGateways entirely, and need to call this themselves
-// for whatever GatewaysDeclared finds in what they just wrote.
-//
-// Reads gatewayIDs in one batched round trip via batchEntities rather than
-// one GetEntity per id (P1) — the exact per-id shape round 2's finding 15
-// retired from DeviceGateways below, reappearing here. An id neither
-// resolved nor readable is treated the same as liveGateways treats it
-// elsewhere: silently skipped if it simply does not (yet, or any longer)
-// exist, but a hard error if it merely could not be read this time — "could
-// not tell" must not be read as "nothing to mark", the same distinction
-// entitiesExist exists to preserve.
-func (c *Client) MarkGateways(ctx context.Context, gatewayIDs []string) error {
-	raw, unreadable, err := c.batchEntities(ctx, gatewayIDs, "EntityDeviceInfo", "id external_id: externalId attributes")
-	if err != nil {
-		return err
-	}
-	if len(unreadable) > 0 {
-		return fmt.Errorf("atom: could not determine gateway status of %d of %d gateways (e.g. %s): %w",
-			len(unreadable), len(gatewayIDs), firstUnreadable(gatewayIDs, unreadable), errEntitiesUnreadable)
-	}
-
-	for _, id := range gatewayIDs {
-		data, ok := raw[id]
-		if !ok {
-			// Not yet resolvable -- e.g. a forward-declared id, or one
-			// concurrently deleted. SetDeviceGateways has always let a
-			// device's own gateways attribute name an id that does not
-			// (yet, or any longer) resolve, since liveGateways drops it on
-			// the next read regardless; best-effort marking must not turn
-			// that into a hard failure it never was before.
-			continue
+	found := make(map[string]bool, len(page.Items))
+	for _, device := range page.Items {
+		found[device.ID] = true
+		if device.IsGateway == (device.ID == deviceID) {
+			return fmt.Errorf("%w (%s)", ErrGatewayChain, device.ID)
 		}
-		var gateway Entity
-		if err := json.Unmarshal(data, &gateway); err != nil {
-			return err
-		}
-		if isGateway, _ := gateway.Attributes[AttributeIsGateway].(bool); isGateway {
-			continue
-		}
-
-		attrs := cloneAttributes(gateway.Attributes)
-		attrs[AttributeIsGateway] = true
-		if _, err := c.UpdateEntity(ctx, id, Entity{Attributes: attrs}); err != nil {
-			return err
+	}
+	for _, id := range append([]string{deviceID}, gatewayIDs...) {
+		if !found[id] {
+			return Error{StatusCode: 404, Code: "NOT_FOUND", Message: "no such device: " + id}
 		}
 	}
 	return nil
 }
 
-// DeviceGateways returns the gateway IDs a device declares, dropping any
-// that point at a since-deleted gateway (nothing else sweeps those).
-func (c *Client) DeviceGateways(ctx context.Context, deviceID string) ([]string, error) {
-	device, err := c.GetEntity(ctx, deviceID)
+// GatewayDevices lists the devices that are reached through a gateway.
+func (c *Client) GatewayDevices(ctx context.Context, workspace, gatewayID string, q Query) (Page[Device], error) {
+	links, err := c.gatewayLinks(ctx, workspace, fieldGateway, gatewayID)
 	if err != nil {
-		return nil, err
+		return Page[Device]{}, err
 	}
-
-	return c.liveGateways(ctx, attrStrings(device.Attributes, AttributeGateways))
+	if len(links) == 0 {
+		return Page[Device]{Items: []Device{}}, nil
+	}
+	ids := make([]string, 0, len(links))
+	for _, link := range links {
+		ids = append(ids, link.Device)
+	}
+	q.Filters = append(slices.Clone(q.Filters), AnyOf(keyID, ids))
+	return c.ListDevices(ctx, workspace, q)
 }
 
-// liveGateways narrows a device's declared gateway ids down to the ones
-// that still exist, in one batch of round trips via entitiesExist rather
-// than one GetEntity call per declared gateway.
-func (c *Client) liveGateways(ctx context.Context, declared []string) ([]string, error) {
-	existing, err := c.entitiesExist(ctx, declared)
-	if err != nil {
-		return nil, err
-	}
-
-	live := make([]string, 0, len(declared))
-	for _, gatewayID := range declared {
-		if _, ok := existing[gatewayID]; ok {
-			live = append(live, gatewayID)
-		}
-	}
-	return live, nil
+func (c *Client) gatewayLinks(ctx context.Context, workspace, field, id string) ([]GatewayLink, error) {
+	page, err := List[GatewayLink](ctx, c, workspace, ModelGatewayLink, Query{Filters: []Filter{Equal(field, id)}})
+	return page.Items, err
 }
 
-// GatewayDevices lists devices whose gateways attribute contains gatewayID.
-// Any AttributesContains already set on q is preserved alongside it.
-func (c *Client) GatewayDevices(ctx context.Context, gatewayID string, q Query) (EntityList, error) {
-	filter := make(map[string]any, len(q.AttributesContains)+1)
-	for k, v := range q.AttributesContains {
-		filter[k] = v
-	}
-	filter[AttributeGateways] = mergeContainsString(filter[AttributeGateways], gatewayID)
-	q.Kind = atomKindDevice
-	q.AttributesContains = filter
-
-	return c.ListEntities(ctx, q)
-}
-
-func mergeContainsString(existing any, value string) any {
-	switch v := existing.(type) {
-	case nil:
-		return []string{value}
-	case string:
-		if v == value {
-			return []string{value}
-		}
-		return []string{v, value}
-	case []string:
-		out := append([]string(nil), v...)
-		for _, item := range out {
-			if item == value {
-				return out
-			}
-		}
-		return append(out, value)
-	case []any:
-		out := append([]any(nil), v...)
-		for _, item := range out {
-			if item, ok := item.(string); ok && item == value {
-				return out
-			}
-		}
-		return append(out, value)
-	default:
-		return []any{v, value}
-	}
-}
-
-// GatewaysDeclared returns the gateway ids e's gateways attribute names, in
-// whatever form JSON decoding produced them. Exported (P3) for callers that
-// construct or receive an Entity directly instead of going through
-// SetDeviceGateways -- the CLI's device create/update commands, which
-// unmarshal arbitrary Entity JSON -- so they can find out which ids need
-// MarkGateways after writing it.
-func GatewaysDeclared(e Entity) []string {
-	return attrStrings(e.Attributes, AttributeGateways)
-}
-
-// attrStrings reads a []string-valued attribute, accepting both []string and
-// the []any that JSON decoding actually produces.
-func attrStrings(attrs Attributes, key string) []string {
-	if attrs == nil {
-		return nil
-	}
-	switch v := attrs[key].(type) {
-	case []string:
-		return append([]string(nil), v...)
-	case []any:
-		out := make([]string, 0, len(v))
-		for _, item := range v {
-			if s, ok := item.(string); ok {
-				out = append(out, s)
-			}
-		}
-		return out
-	default:
-		return nil
-	}
-}
-
-// cloneAttributes returns a shallow, mutable, never-nil copy of attrs.
-func cloneAttributes(attrs Attributes) Attributes {
-	out := make(Attributes, len(attrs)+1)
-	for k, v := range attrs {
-		out[k] = v
-	}
-	return out
-}
-
-// sameStringSet reports whether a and b hold the same strings, ignoring
-// order.
-func sameStringSet(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	sortedA := append([]string(nil), a...)
-	sortedB := append([]string(nil), b...)
-	sort.Strings(sortedA)
-	sort.Strings(sortedB)
-	for i := range sortedA {
-		if sortedA[i] != sortedB[i] {
+func sameKeys(have map[string]string, want []string) bool {
+	seen := make(map[string]struct{}, len(want))
+	for _, id := range want {
+		if _, ok := have[id]; !ok {
 			return false
 		}
+		seen[id] = struct{}{}
 	}
-	return true
+	return len(seen) == len(have)
 }

@@ -5,373 +5,219 @@ package atom
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
-	"sort"
 )
 
-// ErrDeviceTypeVersionNotBindable means a bind named a version that is not
-// active. Atom only rejects this when it picks the version itself; when the
-// caller names one explicitly it binds without checking status, so this client
-// checks instead.
-var ErrDeviceTypeVersionNotBindable = errors.New("atom: device type version is not active")
-
-// ErrDeviceTypeNotBindable means a bind named a device type that is not
-// active. Atom enforces this too; checking here turns it into a typed error.
-var ErrDeviceTypeNotBindable = errors.New("atom: device type is not active")
-
-// Atom's Profile carries these for every device type. object_kind narrows it
-// to entity profiles and kind to devices, which is also what makes a gateway
-// type an ordinary device type rather than a separate catalogue.
+// Statuses of a device type. One is retired by its status, and never deleted:
+// devices keep pointing at it.
 const (
-	deviceTypeObjectKind = atomObjectKindEntity
-	deviceTypeKind       = atomKindDevice
+	DeviceTypeStatusActive     = "active"
+	DeviceTypeStatusDeprecated = "deprecated"
+	DeviceTypeStatusDisabled   = "disabled"
 )
 
-// Atom names this concept "profile" on the wire. Aliases map it back to Device
-// Type so nothing above this file has to know.
+// Statuses of a device type version.
 const (
-	deviceTypeFields        = `id tenant_id: tenantId key name: displayName description status created_at: createdAt updated_at: updatedAt`
-	deviceTypeVersionFields = `id device_type_id: profileId version json_schema: jsonSchema ui_schema: uiSchema status created_at: createdAt`
+	DeviceTypeVersionStatusDraft      = "draft"
+	DeviceTypeVersionStatusActive     = "active"
+	DeviceTypeVersionStatusDeprecated = "deprecated"
 )
 
-// CreateDeviceType registers a device type. It creates the type only — add a
-// capability document with CreateDeviceTypeVersion, which is a separate call
-// because Atom has no deleteProfile mutation, so a combined create could not
-// roll back a half-built type.
-//
-// TenantID is required. Atom also supports tenant-less global types, but its
-// profiles query cannot ask for "this tenant plus global" — passing no tenant
-// returns every tenant's types — so Magistrala does not expose global types
-// and always scopes to a tenant.
+// ErrDeviceTypeNotBindable means that the device type is not active.
+var ErrDeviceTypeNotBindable = errors.New("the device type is not active")
+
+// ErrDeviceTypeVersionNotBindable means that the version is not an active one
+// of the device type.
+var ErrDeviceTypeVersionNotBindable = errors.New("the version is not an active version of the device type")
+
+const (
+	fieldDeviceType   = "deviceType"
+	fieldVersion      = "version"
+	fieldCapabilities = "capabilities"
+)
+
+// DeviceType is what a class of devices measures and which commands it takes.
+type DeviceType struct {
+	ID        string `json:"id,omitempty"`
+	Workspace string `json:"workspace,omitempty"`
+	// Key names the type in its workspace, and never changes.
+	Key         string     `json:"key,omitempty"`
+	Name        string     `json:"name,omitempty"`
+	Description string     `json:"description,omitempty"`
+	Status      string     `json:"status,omitempty"`
+	CreatedAt   *Timestamp `json:"createdAt,omitempty"`
+	UpdatedAt   *Timestamp `json:"updatedAt,omitempty"`
+}
+
+// DeviceTypeVersion is one published revision of a type. What it declares
+// never changes, so a new version never affects devices in the field.
+type DeviceTypeVersion struct {
+	ID           string             `json:"id,omitempty"`
+	DeviceType   string             `json:"deviceType,omitempty"`
+	Version      int64              `json:"version"`
+	Status       string             `json:"status,omitempty"`
+	Capabilities CapabilityDocument `json:"capabilities"`
+	CreatedAt    *Timestamp         `json:"createdAt,omitempty"`
+}
+
+// CreateDeviceType makes a type in its workspace. Add what it declares with
+// CreateDeviceTypeVersion.
 func (c *Client) CreateDeviceType(ctx context.Context, deviceType DeviceType) (DeviceType, error) {
-	if deviceType.TenantID == "" {
-		return DeviceType{}, Error{StatusCode: http.StatusBadRequest, Message: "device type requires a tenant"}
+	id, err := c.create(ctx, deviceType.Workspace, ModelDeviceType, deviceType.values())
+	if err != nil {
+		return DeviceType{}, err
 	}
-	if deviceType.Key == "" {
-		return DeviceType{}, Error{StatusCode: http.StatusBadRequest, Message: "device type requires a key"}
-	}
-
-	var out struct {
-		CreateProfile DeviceType `json:"createProfile"`
-	}
-	err := c.graphQL(ctx, `mutation CreateDeviceType($input: CreateProfileInput!) {
-		createProfile(input: $input) { `+deviceTypeFields+` }
-	}`, map[string]any{atomInputKeyInput: deviceTypeCreateInput(deviceType)}, &out)
-	return out.CreateProfile, err
+	return c.GetDeviceType(ctx, deviceType.Workspace, id)
 }
 
-func (c *Client) GetDeviceType(ctx context.Context, id string) (DeviceType, error) {
-	var out struct {
-		Profile DeviceType `json:"profile"`
-	}
-	err := c.graphQL(ctx, `query DeviceType($id: ID!) {
-		profile(id: $id) { `+deviceTypeFields+` }
-	}`, map[string]any{"id": id}, &out)
-	return out.Profile, err
+func (t DeviceType) values() map[string]any {
+	values := map[string]any{}
+	setValue(values, "key", t.Key)
+	setValue(values, keyName, t.Name)
+	setValue(values, "description", t.Description)
+	setValue(values, keyStatus, t.Status)
+	return values
 }
 
-// ListDeviceTypes lists a tenant's device types. Global (tenant-less) types
-// are not returned: Atom's filter is "this tenant" or "no filter at all", and
-// no filter at all crosses tenants.
-func (c *Client) ListDeviceTypes(ctx context.Context, q DeviceTypeQuery) (DeviceTypeList, error) {
-	if q.TenantID == "" {
-		return DeviceTypeList{}, Error{StatusCode: http.StatusBadRequest, Message: "listing device types requires a tenant"}
-	}
-
-	var out struct {
-		Profiles DeviceTypeList `json:"profiles"`
-	}
-	err := c.graphQL(ctx, `query DeviceTypes($objectKind: String, $kind: String, $tenantId: ID, $status: String, $limit: Int, $offset: Int) {
-		profiles(objectKind: $objectKind, kind: $kind, tenantId: $tenantId, status: $status, limit: $limit, offset: $offset) {
-			total
-			items { `+deviceTypeFields+` }
-		}
-	}`, deviceTypeQueryVariables(q), &out)
-	return out.Profiles, err
+// GetDeviceType returns one type.
+func (c *Client) GetDeviceType(ctx context.Context, workspace, id string) (DeviceType, error) {
+	return Get[DeviceType](ctx, c, workspace, ModelDeviceType, id)
 }
 
-// UpdateDeviceType changes a device type's name, description or status. Key,
-// tenant and kind are fixed at creation.
-//
-// Setting Status to anything but active is how a whole device type is retired:
-// Atom refuses new bindings to a non-active type and leaves bound devices
-// alone.
-func (c *Client) UpdateDeviceType(ctx context.Context, id string, deviceType DeviceType) (DeviceType, error) {
-	var out struct {
-		UpdateProfile DeviceType `json:"updateProfile"`
-	}
-	err := c.graphQL(ctx, `mutation UpdateDeviceType($id: ID!, $input: UpdateProfileInput!) {
-		updateProfile(id: $id, input: $input) { `+deviceTypeFields+` }
-	}`, map[string]any{"id": id, atomInputKeyInput: deviceTypeUpdateInput(deviceType)}, &out)
-	return out.UpdateProfile, err
+// ListDeviceTypes lists the types of a workspace.
+func (c *Client) ListDeviceTypes(ctx context.Context, workspace string, q Query) (Page[DeviceType], error) {
+	return List[DeviceType](ctx, c, workspace, ModelDeviceType, q)
 }
 
-// CreateDeviceTypeVersion adds a version to a device type. It never mutates an
-// existing version, so devices bound to earlier versions keep validating
-// against exactly what they were created against.
-//
-// Version numbers off Version, or the next unused number when it is zero.
-// Deriving it costs a read, and two concurrent creates can still collide — the
-// unique constraint turns that into a conflict rather than a silent overwrite.
-//
-// JSONSchema and UISchema are rendered from Capabilities unless the caller
-// supplies JSONSchema directly, which is the escape hatch for schemas the
-// capability model cannot express.
-//
-// Status defaults to active. Atom has no mutation to change it afterwards, so
-// a version's status is decided here and only here: publish as
-// DeviceTypeVersionStatusDraft to stage a version without making it bindable.
-func (c *Client) CreateDeviceTypeVersion(ctx context.Context, deviceTypeID string, version DeviceTypeVersion) (DeviceTypeVersion, error) {
-	if deviceTypeID == "" {
-		return DeviceTypeVersion{}, Error{StatusCode: http.StatusBadRequest, Message: "device type version requires a device type"}
-	}
-
-	if version.JSONSchema == nil {
-		jsonSchema, uiSchema, err := BuildCapabilitySchema(version.Capabilities)
-		if err != nil {
-			return DeviceTypeVersion{}, err
-		}
-		version.JSONSchema = jsonSchema
-		if version.UISchema == nil {
-			version.UISchema = uiSchema
+// UpdateDeviceType changes the name, description and status that are set.
+func (c *Client) UpdateDeviceType(ctx context.Context, workspace, id string, deviceType DeviceType) (DeviceType, error) {
+	if values := deviceType.values(); len(values) > 0 {
+		if _, err := c.Write(ctx, workspace, UpdateRecord(ModelDeviceType, id, values)); err != nil {
+			return DeviceType{}, err
 		}
 	}
+	return c.GetDeviceType(ctx, workspace, id)
+}
 
+// CreateDeviceTypeVersion publishes a version of a type. With no number, it
+// takes the next one; two callers who do so at once get a conflict. With no
+// status, it is active: publish a draft to stage it.
+func (c *Client) CreateDeviceTypeVersion(ctx context.Context, workspace, deviceTypeID string, version DeviceTypeVersion) (DeviceTypeVersion, error) {
 	if version.Version == 0 {
-		next, err := c.nextDeviceTypeVersion(ctx, deviceTypeID)
+		latest, err := c.versions(ctx, workspace, Query{Filters: []Filter{Equal(fieldDeviceType, deviceTypeID)}, Limit: 1})
 		if err != nil {
 			return DeviceTypeVersion{}, err
 		}
-		version.Version = next
+		version.Version = 1
+		if len(latest) > 0 {
+			version.Version = latest[0].Version + 1
+		}
 	}
-
-	var out struct {
-		CreateProfileVersion DeviceTypeVersion `json:"createProfileVersion"`
-	}
-	err := c.graphQL(ctx, `mutation CreateDeviceTypeVersion($profileId: ID!, $input: CreateProfileVersionInput!) {
-		createProfileVersion(profileId: $profileId, input: $input) { `+deviceTypeVersionFields+` }
-	}`, map[string]any{
-		atomInputKeyProfileID: deviceTypeID,
-		atomInputKeyInput:     deviceTypeVersionCreateInput(version),
-	}, &out)
+	values, err := version.values(deviceTypeID)
 	if err != nil {
 		return DeviceTypeVersion{}, err
 	}
-	return withCapabilities(out.CreateProfileVersion)
+	id, err := c.create(ctx, workspace, ModelDeviceTypeVersion, values)
+	if err != nil {
+		return DeviceTypeVersion{}, err
+	}
+	return Get[DeviceTypeVersion](ctx, c, workspace, ModelDeviceTypeVersion, id)
 }
 
-// ListDeviceTypeVersions returns every version of a device type, oldest
-// first, each with its stored capability document parsed back out.
-func (c *Client) ListDeviceTypeVersions(ctx context.Context, deviceTypeID string) ([]DeviceTypeVersion, error) {
-	versions, err := c.listDeviceTypeVersionsRaw(ctx, deviceTypeID)
+func (v DeviceTypeVersion) values(deviceType any) (map[string]any, error) {
+	capabilities, err := normalizeCapabilityDocument(v.Capabilities)
+	if err != nil {
+		return nil, Error{StatusCode: http.StatusBadRequest, Code: "BAD_REQUEST", Message: err.Error()}
+	}
+	declared, err := json.Marshal(capabilities)
 	if err != nil {
 		return nil, err
 	}
-	for i, version := range versions {
-		parsed, err := withCapabilities(version)
-		if err != nil {
-			return nil, err
-		}
-		versions[i] = parsed
-	}
-	return versions, nil
+	values := map[string]any{fieldDeviceType: deviceType, fieldVersion: v.Version, fieldCapabilities: jsonText(declared)}
+	setValue(values, keyStatus, v.Status)
+	return values, nil
 }
 
-// listDeviceTypeVersionsRaw returns every version of a device type, oldest
-// first, without parsing any stored capability document. Callers that only
-// need a version's identity and status — picking the active one, checking
-// whether a named one is bindable, computing the next version number — must
-// use this instead of ListDeviceTypeVersions: parsing is not free, and an
-// unrelated version's malformed capability document must not fail an
-// operation that never reads it.
-func (c *Client) listDeviceTypeVersionsRaw(ctx context.Context, deviceTypeID string) ([]DeviceTypeVersion, error) {
-	var out struct {
-		ProfileVersions []DeviceTypeVersion `json:"profileVersions"`
-	}
-	err := c.graphQL(ctx, `query DeviceTypeVersions($profileId: ID!) {
-		profileVersions(profileId: $profileId) { `+deviceTypeVersionFields+` }
-	}`, map[string]any{atomInputKeyProfileID: deviceTypeID}, &out)
-	if err != nil {
-		return nil, err
-	}
-
-	versions := out.ProfileVersions
-	sort.Slice(versions, func(i, j int) bool { return versions[i].Version < versions[j].Version })
-	return versions, nil
+// ListDeviceTypeVersions returns the versions of a type, newest first.
+func (c *Client) ListDeviceTypeVersions(ctx context.Context, workspace, deviceTypeID string) ([]DeviceTypeVersion, error) {
+	return c.versions(ctx, workspace, Query{Filters: []Filter{Equal(fieldDeviceType, deviceTypeID)}})
 }
 
-// activeDeviceTypeVersionRaw finds the version Atom binds a device to when
-// none is named — the highest-numbered active one — without parsing its
-// capability document. Callers that only need the version's id or status
-// (BindDeviceType's empty-versionID path) must use this instead of
-// ActiveDeviceTypeVersion, for the same reason listDeviceTypeVersionsRaw
-// exists: a malformed stored declaration on the active version must not fail
-// an operation that never reads it.
-func (c *Client) activeDeviceTypeVersionRaw(ctx context.Context, deviceTypeID string) (DeviceTypeVersion, error) {
-	versions, err := c.listDeviceTypeVersionsRaw(ctx, deviceTypeID)
+// ActiveDeviceTypeVersion returns the newest active version of a type.
+func (c *Client) ActiveDeviceTypeVersion(ctx context.Context, workspace, deviceTypeID string) (DeviceTypeVersion, error) {
+	found, err := c.versions(ctx, workspace, Query{Filters: []Filter{
+		Equal(fieldDeviceType, deviceTypeID), Equal(keyStatus, DeviceTypeVersionStatusActive),
+	}, Limit: 1})
 	if err != nil {
 		return DeviceTypeVersion{}, err
 	}
-	for i := len(versions) - 1; i >= 0; i-- {
-		if versions[i].Status == DeviceTypeVersionStatusActive {
-			return versions[i], nil
-		}
+	if len(found) == 0 {
+		return DeviceTypeVersion{}, Error{StatusCode: http.StatusNotFound, Code: "NOT_FOUND", Message: "the device type has no active version"}
 	}
-	return DeviceTypeVersion{}, Error{
-		StatusCode: http.StatusNotFound,
-		Message:    "device type " + deviceTypeID + " has no active version",
-	}
+	return found[0], nil
 }
 
-// ActiveDeviceTypeVersion returns the version Atom binds a device to when none
-// is named: the highest-numbered active one. It returns a not-found error when
-// the type has no active version, which is also what Atom does on bind.
-func (c *Client) ActiveDeviceTypeVersion(ctx context.Context, deviceTypeID string) (DeviceTypeVersion, error) {
-	active, err := c.activeDeviceTypeVersionRaw(ctx, deviceTypeID)
-	if err != nil {
-		return DeviceTypeVersion{}, err
-	}
-	// Parsed only for the one version actually being returned, not for every
-	// version scanned to find it.
-	return withCapabilities(active)
+func (c *Client) versions(ctx context.Context, workspace string, q Query) ([]DeviceTypeVersion, error) {
+	q.Sort, q.Desc = fieldVersion, true
+	page, err := List[DeviceTypeVersion](ctx, c, workspace, ModelDeviceTypeVersion, q)
+	return page.Items, err
 }
 
-// BindDeviceType binds an existing device to a device type, optionally to a
-// named version. An empty versionID leaves the choice to Atom, which takes the
-// highest-numbered active version.
-//
-// The type and version are checked before the write because Atom only checks
-// them itself when it chooses the version — a caller-named version is bound
-// whatever its status. Without this check, deprecating a version would not
-// stop new bindings to it.
-//
-// Binding validates attributes against the *previously* bound version, not the
-// new one: Atom's update path looks up the schema by the entity's current
-// binding. The first write after a bind is what the new schema sees.
-func (c *Client) BindDeviceType(ctx context.Context, deviceID, deviceTypeID, versionID string) (Entity, error) {
-	if deviceID == "" || deviceTypeID == "" {
-		return Entity{}, Error{StatusCode: http.StatusBadRequest, Message: "binding a device type requires a device and a device type"}
-	}
-
-	deviceType, err := c.GetDeviceType(ctx, deviceTypeID)
+// BindDeviceType says which version of a type a device is. Without a version
+// it takes the newest active one. Only an active version of an active type can
+// be bound; devices bound before keep what they have.
+func (c *Client) BindDeviceType(ctx context.Context, workspace, deviceID, deviceTypeID, versionID string) (Device, error) {
+	deviceType, err := c.GetDeviceType(ctx, workspace, deviceTypeID)
 	if err != nil {
-		return Entity{}, err
+		return Device{}, err
 	}
 	if deviceType.Status != DeviceTypeStatusActive {
-		return Entity{}, ErrDeviceTypeNotBindable
+		return Device{}, ErrDeviceTypeNotBindable
 	}
-
 	if versionID == "" {
-		// Atom's "leaves the choice to Atom" default only applies to a first
-		// bind, with no previous version to fall back to. On an update it
-		// instead coalesces a missing profileVersionId to the entity's
-		// *currently* bound version (see entityUpdateInput) — so leaving
-		// versionID empty here would silently keep whatever version the
-		// device was already on, including one belonging to a different
-		// device type, instead of picking this type's highest-numbered
-		// active version the way the doc comment above promises. Resolving
-		// it explicitly keeps both paths consistent.
-		active, err := c.activeDeviceTypeVersionRaw(ctx, deviceTypeID)
+		active, err := c.ActiveDeviceTypeVersion(ctx, workspace, deviceTypeID)
 		if err != nil {
-			return Entity{}, err
+			return Device{}, err
 		}
 		versionID = active.ID
 	} else {
-		versions, err := c.listDeviceTypeVersionsRaw(ctx, deviceTypeID)
+		version, err := Get[DeviceTypeVersion](ctx, c, workspace, ModelDeviceTypeVersion, versionID)
 		if err != nil {
-			return Entity{}, err
+			return Device{}, err
 		}
-		bindable := false
-		for _, version := range versions {
-			if version.ID != versionID {
-				continue
-			}
-			bindable = version.Status == DeviceTypeVersionStatusActive
-			break
-		}
-		if !bindable {
-			return Entity{}, ErrDeviceTypeVersionNotBindable
+		if version.DeviceType != deviceTypeID || version.Status != DeviceTypeVersionStatusActive {
+			return Device{}, ErrDeviceTypeVersionNotBindable
 		}
 	}
-
-	return c.UpdateEntity(ctx, deviceID, Entity{
-		DeviceTypeID:        deviceTypeID,
-		DeviceTypeVersionID: versionID,
-	})
+	return c.UpdateDevice(ctx, workspace, deviceID, DeviceUpdate{DeviceTypeVersion: &versionID})
 }
 
-// nextDeviceTypeVersion is one past the highest existing version number.
-func (c *Client) nextDeviceTypeVersion(ctx context.Context, deviceTypeID string) (int, error) {
-	versions, err := c.listDeviceTypeVersionsRaw(ctx, deviceTypeID)
+// SeedDeviceTypes gives a workspace the default device types it does not have.
+func (c *Client) SeedDeviceTypes(ctx context.Context, workspace string) error {
+	existing, err := c.ListDeviceTypes(ctx, workspace, Query{})
 	if err != nil {
-		return 0, err
+		return err
 	}
-	next := 1
-	for _, version := range versions {
-		if version.Version >= next {
-			next = version.Version + 1
+	have := make(map[string]bool, len(existing.Items))
+	for _, deviceType := range existing.Items {
+		have[deviceType.Key] = true
+	}
+	var writes []Write
+	for _, seed := range defaultDeviceTypes() {
+		if have[seed.deviceType.Key] {
+			continue
 		}
+		writes = append(writes, CreateRecord(ModelDeviceType, seed.deviceType.values()))
+		version := DeviceTypeVersion{Version: 1, Capabilities: seed.capabilities}
+		values, err := version.values(Created{Index: len(writes) - 1})
+		if err != nil {
+			return fmt.Errorf("default device type %q: %w", seed.deviceType.Key, err)
+		}
+		writes = append(writes, CreateRecord(ModelDeviceTypeVersion, values))
 	}
-	return next, nil
-}
-
-// withCapabilities fills in the declaration a stored version encodes, so
-// callers never read json_schema themselves.
-func withCapabilities(version DeviceTypeVersion) (DeviceTypeVersion, error) {
-	capabilities, err := ParseCapabilityDocument(version.JSONSchema, version.UISchema)
-	if err != nil {
-		return DeviceTypeVersion{}, err
-	}
-	version.Capabilities = capabilities
-	return version, nil
-}
-
-func deviceTypeCreateInput(deviceType DeviceType) map[string]any {
-	input := map[string]any{
-		atomInputKeyObjectKind: deviceTypeObjectKind,
-		atomInputKeyKind:       deviceTypeKind,
-		"key":                  deviceType.Key,
-		"displayName":          deviceType.Name,
-	}
-	setIfNotEmpty(input, "tenantId", deviceType.TenantID)
-	setIfNotEmpty(input, "description", deviceType.Description)
-	setIfNotEmpty(input, atomAttributeStatus, deviceType.Status)
-	return input
-}
-
-func deviceTypeUpdateInput(deviceType DeviceType) map[string]any {
-	input := map[string]any{}
-	setIfNotEmpty(input, "displayName", deviceType.Name)
-	setIfNotEmpty(input, "description", deviceType.Description)
-	setIfNotEmpty(input, atomAttributeStatus, deviceType.Status)
-	return input
-}
-
-func deviceTypeVersionCreateInput(version DeviceTypeVersion) map[string]any {
-	input := map[string]any{"version": version.Version}
-	if version.JSONSchema != nil {
-		input["jsonSchema"] = version.JSONSchema
-	}
-	if version.UISchema != nil {
-		input["uiSchema"] = version.UISchema
-	}
-	setIfNotEmpty(input, atomAttributeStatus, version.Status)
-	return input
-}
-
-func deviceTypeQueryVariables(q DeviceTypeQuery) map[string]any {
-	vars := map[string]any{
-		atomInputKeyObjectKind: deviceTypeObjectKind,
-		atomInputKeyKind:       deviceTypeKind,
-	}
-	setIfNotEmpty(vars, "tenantId", q.TenantID)
-	setIfNotEmpty(vars, atomAttributeStatus, q.Status)
-	if q.Limit > 0 {
-		vars[varLimit] = int(q.Limit)
-	}
-	if q.Offset > 0 {
-		vars[varOffset] = int(q.Offset)
-	}
-	return vars
+	_, err = c.Write(ctx, workspace, writes...)
+	return err
 }

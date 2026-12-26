@@ -9,6 +9,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -56,10 +57,10 @@ func TestTokenVerifierRejectsExpiredToken(t *testing.T) {
 
 func TestTokenVerifierIntrospectsAtomAccessToken(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != atomAuthIntrospectPath || r.Header.Get("Authorization") != "Bearer atom_test" {
+		if r.URL.Path != "/auth/introspect" || r.Header.Get("Authorization") != "Bearer atom_test" {
 			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
 		}
-		_ = json.NewEncoder(w).Encode(IntrospectionResponse{
+		_ = json.NewEncoder(w).Encode(Introspection{
 			Active:   true,
 			EntityID: "entity-2",
 			TenantID: "tenant-2",
@@ -131,4 +132,18 @@ func signedAtomTokenServer(t *testing.T, expiry time.Time) (string, string) {
 		t.Fatalf("sign token: %v", err)
 	}
 	return string(signed), srv.URL
+}
+
+func TestTokenVerifierTellsNoAnswerFromNo(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer server.Close()
+	verifier := NewTokenVerifier(Config{URL: server.URL, JWKSURL: server.URL, Timeout: time.Second})
+	for _, token := range []string{"atom_a_b", "a.session.token"} {
+		_, err := verifier.VerifyTokenClaims(context.Background(), token)
+		if !errors.Is(err, ErrUnavailable) {
+			t.Fatalf("token %q: got %v, want ErrUnavailable", token, err)
+		}
+	}
 }

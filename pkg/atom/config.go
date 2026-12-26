@@ -11,36 +11,37 @@ import (
 )
 
 const (
-	defaultTimeout       = 5 * time.Second
-	defaultAdminUsername = "admin"
+	defaultTimeout  = 5 * time.Second
+	defaultUsername = "admin"
 )
 
-// Config controls Magistrala's optional Atom integration.
+// Config says where Atom is and who calls it.
 type Config struct {
-	URL           string
-	JWKSURL       string
-	JWTIssuer     string
-	JWTAudience   string
-	Token         string
-	AdminUsername string
-	AdminSecret   string
-	Timeout       time.Duration
-	UserAgent     string
+	URL         string
+	JWKSURL     string
+	JWTIssuer   string
+	JWTAudience string
+	// Token is the caller's token. Username and Secret are used without one.
+	Token     string
+	Username  string
+	Secret    string
+	Timeout   time.Duration
+	UserAgent string
 }
 
-// LoadConfig reads Atom integration settings from environment variables.
+// LoadConfig reads the settings from environment variables.
 func LoadConfig() Config {
 	atomURL := strings.TrimRight(os.Getenv("ATOM_URL"), "/")
 	return Config{
-		URL:           atomURL,
-		JWKSURL:       envString("ATOM_JWKS_URL", atomURL+"/.well-known/jwks.json"),
-		JWTIssuer:     envString("ATOM_JWT_ISSUER", envString("ATOM_PUBLIC_URL", atomURL)),
-		JWTAudience:   envString("ATOM_JWT_AUDIENCE", "magistrala"),
-		Token:         envString("ATOM_SERVICE_TOKEN", os.Getenv("ATOM_ADMIN_TOKEN")),
-		AdminUsername: envString("ATOM_SERVICE_USERNAME", envString("ATOM_ADMIN_USERNAME", defaultAdminUsername)),
-		AdminSecret:   envString("ATOM_SERVICE_SECRET", os.Getenv("ATOM_ADMIN_SECRET")),
-		Timeout:       envDuration("ATOM_TIMEOUT", defaultTimeout),
-		UserAgent:     "magistrala-atom-integration",
+		URL:         atomURL,
+		JWKSURL:     envString("ATOM_JWKS_URL", atomURL+"/.well-known/jwks.json"),
+		JWTIssuer:   envString("ATOM_JWT_ISSUER", envString("ATOM_PUBLIC_URL", atomURL)),
+		JWTAudience: envString("ATOM_JWT_AUDIENCE", "magistrala"),
+		Token:       envString("ATOM_SERVICE_TOKEN", os.Getenv("ATOM_ADMIN_TOKEN")),
+		Username:    envString("ATOM_SERVICE_USERNAME", envString("ATOM_ADMIN_USERNAME", defaultUsername)),
+		Secret:      envString("ATOM_SERVICE_SECRET", os.Getenv("ATOM_ADMIN_SECRET")),
+		Timeout:     envDuration("ATOM_TIMEOUT", defaultTimeout),
+		UserAgent:   "magistrala",
 	}
 }
 

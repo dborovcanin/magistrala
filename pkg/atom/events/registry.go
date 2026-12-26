@@ -26,8 +26,7 @@ type Invalidator interface {
 // against the same family without knowing about each other, and a consumer
 // backing several concerns can register a different Invalidator value
 // against each one, so a family fan-out only ever touches the cache it
-// actually concerns (MG-08's readAuthorizer does exactly that: two caches,
-// two families, one Invalidator value each).
+// actually concerns.
 type Registry struct {
 	mu           sync.RWMutex
 	invalidators map[string][]Invalidator

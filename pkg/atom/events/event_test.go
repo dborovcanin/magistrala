@@ -6,6 +6,7 @@ package events
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -33,24 +34,21 @@ func TestHandlerInvalidatesMappedFamily(t *testing.T) {
 		event  string
 		family string
 	}{
-		{"entity create", "entity.create", FamilyTranslation},
 		{"entity update", "entity.update", FamilyTranslation},
-		{"group member add", "group_member.add", FamilyAuthorizedSet},
-		{"group member remove", "group_member.remove", FamilyAuthorizedSet},
-		{"direct policy create", "direct_policy.create", FamilyAuthorizedSet},
-		{"direct policy delete", "direct_policy.delete", FamilyAuthorizedSet},
-		{"group parent set", "group.parent.set", FamilyAuthorizedSet},
-		{"group parent remove", "group.parent.remove", FamilyAuthorizedSet},
-		{"group delete", "group.delete", FamilyAuthorizedSet},
-		{"object group add", "entity.object_group.add", FamilyAuthorizedSet},
-		{"object group remove", "entity.object_group.remove", FamilyAuthorizedSet},
-		{"object groups clear", "entity.object_groups.clear", FamilyAuthorizedSet},
-		{"role assignment create", "role_assignment.create", FamilyAuthorizedSet},
-		{"role assignment delete", "role_assignment.delete", FamilyAuthorizedSet},
-		{"role permission blocks replace", "role.permission_blocks.replace", FamilyAuthorizedSet},
-		{"role delete", "role.delete", FamilyAuthorizedSet},
-		{"role restore", "role.restore", FamilyAuthorizedSet},
-		{"role purge", "role.purge", FamilyAuthorizedSet},
+		{"device record update", "app.record.update", FamilyTranslation},
+		{"entity enable", "entity.enable", FamilyAuthorizedSet},
+		{"entity disable", "entity.disable", FamilyAuthorizedSet},
+		{"entity suspend", "entity.suspend", FamilyAuthorizedSet},
+		{"member roles", "tenant_member.update", FamilyAuthorizedSet},
+		{"member remove", "tenant_member.remove", FamilyAuthorizedSet},
+		{"grant", "app.grant", FamilyAuthorizedSet},
+		{"revoke", "app.revoke", FamilyAuthorizedSet},
+		{"role create", "app.role.create", FamilyAuthorizedSet},
+		{"role delete", "app.role.delete", FamilyAuthorizedSet},
+		{"record create", "app.record.create", FamilyAuthorizedSet},
+		{"record update", "app.record.update", FamilyAuthorizedSet},
+		{"record delete", "app.record.delete", FamilyAuthorizedSet},
+		{"record members", "app.record.members", FamilyAuthorizedSet},
 	}
 
 	for _, tc := range cases {
@@ -93,66 +91,25 @@ func TestHandlerEntityLifecycleInvalidatesBothFamilies(t *testing.T) {
 	}
 }
 
-// atomEventVocabulary is the set of event names absmach/atom currently emits
-// (src/identity/repo.rs, src/graphql/entities.rs, src/graphql/groups.rs,
-// src/authz/repo.rs). It is a wire contract: this consumer must only map
-// names that exist in it, so a typo or a PRD-only name -- the historical
-// entity.parent_group.{set,clear} mistake -- fails the test below instead of
-// silently never invalidating.
-var atomEventVocabulary = map[string]struct{}{
-	"entity.create": {}, "entity.update": {}, "entity.delete": {},
-	"entity.restore": {}, "entity.purge": {},
-	"entity.enable": {}, "entity.disable": {}, "entity.suspend": {},
-	"entity.object_group.add": {}, "entity.object_group.remove": {},
-	"entity.object_groups.clear": {},
-	"group.create":               {}, "group.update": {}, "group.delete": {},
-	"group.restore": {}, "group.purge": {},
-	"group.enable": {}, "group.disable": {}, "group.suspend": {},
-	"group.parent.set": {}, "group.parent.remove": {},
-	"group_member.add": {}, "group_member.remove": {},
-	"direct_policy.create": {}, "direct_policy.delete": {},
-	"role.create":                    {},
-	"role.update":                    {},
-	"role.delete":                    {},
-	"role.restore":                   {},
-	"role.purge":                     {},
-	"role.permission_blocks.replace": {},
-	"role_assignment.create":         {},
-	"role_assignment.delete":         {},
+// atomEvents are the names Atom 2 emits for entities, members, records and
+// grants. A name that is mapped but not in it never arrives, and one that is in
+// it but not mapped has to be left out on purpose.
+var atomEvents = []string{
+	"entity.create", "entity.update", "entity.delete", "entity.restore", "entity.purge",
+	"entity.enable", "entity.disable", "entity.suspend",
+	"tenant_member.add", "tenant_member.update", "tenant_member.remove",
+	"app.record.create", "app.record.update", "app.record.delete", "app.record.members",
+	"app.grant", "app.revoke", "app.role.create", "app.role.delete",
 }
 
-// TestEventFamiliesKeysAreRealAtomEvents guards the "dead name" failure mode:
-// every event name this consumer maps must be emitted by Atom.
-func TestEventFamiliesKeysAreRealAtomEvents(t *testing.T) {
+func TestEveryAccessEventIsMappedOrLeftOutOnPurpose(t *testing.T) {
+	leftOut := []string{"entity.create", "tenant_member.add"}
 	for name := range eventFamilies {
-		_, ok := atomEventVocabulary[name]
-		require.Truef(t, ok, "eventFamilies key %q is not an event Atom emits", name)
+		assert.Contains(t, atomEvents, name, "Atom never emits it")
 	}
-}
-
-// TestAuthorizationAffectingEventsAreMapped guards the "missing name" failure
-// mode: every Atom event that changes a UUID's external_id or a subject's
-// authorized device set must be mapped, so a gap such as group.parent.set
-// being absent is caught rather than silently degrading to TTL-only
-// invalidation.
-func TestAuthorizationAffectingEventsAreMapped(t *testing.T) {
-	needed := []string{
-		"entity.create", "entity.update", "entity.delete",
-		"entity.restore", "entity.purge",
-		"entity.object_group.add", "entity.object_group.remove",
-		"entity.object_groups.clear",
-		"group.delete",
-		"group.parent.set", "group.parent.remove",
-		"group_member.add", "group_member.remove",
-		"direct_policy.create", "direct_policy.delete",
-		"role_assignment.create", "role_assignment.delete",
-		"role.permission_blocks.replace",
-		"role.delete", "role.restore", "role.purge",
-	}
-
-	for _, name := range needed {
-		_, ok := eventFamilies[name]
-		require.Truef(t, ok, "authorization-affecting Atom event %q is not mapped", name)
+	for _, name := range atomEvents {
+		_, mapped := eventFamilies[name]
+		assert.NotEqual(t, mapped, slices.Contains(leftOut, name), name)
 	}
 }
 
