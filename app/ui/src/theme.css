@@ -1534,6 +1534,7 @@ button.link:hover {
 }
 .two {
   display: grid;
+  align-items: start;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   gap: 1.25rem;
 }

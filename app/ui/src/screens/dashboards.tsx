@@ -31,7 +31,7 @@ import { type Column, RecordList } from "../ui/list";
 import { DashboardLink } from "../ui/preview";
 import { Loaded, Screen } from "../ui/screen";
 import { ShareButton } from "../ui/share";
-import { titleOf, useChannels, WidgetDialog, WidgetView } from "../ui/widgets";
+import { titleOf, useNamed, WidgetDialog, WidgetView } from "../ui/widgets";
 
 type Row = atom.Row<"Dashboard">;
 
@@ -225,7 +225,14 @@ export function Dashboard() {
   const dashboard = useRecord("Dashboard", id, ["owner"]);
   const { may, ready } = useMay("Dashboard", id);
   const { widgets, keep, problem } = useKept(dashboard.data);
-  const channels = useChannels(widgets.map(w => w.channel));
+  const channels = useNamed(
+    "Channel",
+    widgets.map(w => w.channel),
+  );
+  const devices = useNamed(
+    "Device",
+    widgets.map(w => w.device),
+  );
   const [span, setSpan] = useState<Span>("24h");
   const [now, setNow] = useState(Date.now);
   const [live, setLive] = useState(false);
@@ -354,7 +361,8 @@ export function Dashboard() {
           {problem}
           <div data-field="layout">
             {widgets.length ? (
-              channels.ready && (
+              channels.ready &&
+              devices.ready && (
                 <Canvas
                   ref={canvas}
                   boxes={boxes}
@@ -390,7 +398,15 @@ export function Dashboard() {
                 >
                   {i => {
                     const w = widgets[i] as Widget;
-                    return <WidgetView widget={w} channel={channels.of(w.channel)} span={span} now={now} />;
+                    return (
+                      <WidgetView
+                        widget={w}
+                        channel={channels.of(w.channel)}
+                        device={devices.of(w.device)}
+                        span={span}
+                        now={now}
+                      />
+                    );
                   }}
                 </Canvas>
               )

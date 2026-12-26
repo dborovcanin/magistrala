@@ -5,16 +5,18 @@
 
 import { ChartArea, ChartColumn, ChartLine, CircleGauge, Hash, Table2 } from "lucide-react";
 import { memo, useMemo, useState } from "react";
+import type * as atom from "../api/atom";
 import * as msg from "../api/messages";
 import { To, useRecords } from "../lib/app";
 import { MOST_LINES } from "../lib/colours";
 import {
   about,
   label,
+  nameOf,
   nameOfLine,
   rangeOf,
   type Span,
-  useDeviceNames,
+  useDevices,
   useFull,
   useMessages,
 } from "../lib/messages";
@@ -35,26 +37,30 @@ export const KINDS: Record<WidgetKind, { name: string; about: string; icon: type
 export const titleOf = (w: Widget, channel?: string | null) =>
   w.title || (w.measurement ? label(w.measurement) : (channel ?? KINDS[w.type].name));
 
-/** Finds channels by id or route, all of a page in one question. */
-export function useChannels(named: string[]) {
-  const all = [...new Set(named.filter(Boolean))].sort();
+const OTHER = { Channel: "route", Device: "external_id" } as const;
+
+/** Finds channels by id or route, and devices by id or serial, all of a page in one question. */
+export function useNamed<M extends keyof typeof OTHER>(model: M, named: (string | undefined)[]) {
+  const all = [...new Set(named.filter(n => n !== undefined && n !== ""))].sort() as string[];
   const isId = (v: string) => /^[0-9a-f-]{36}$/.test(v);
   const ids = all.filter(isId);
-  const routes = all.filter(v => !isId(v));
+  const others = all.filter(v => !isId(v));
+  const other = OTHER[model];
   const byId = useRecords(
-    "Channel",
+    model,
     { filters: [{ field: "id", op: "in", values: ids }], limit: 100 },
     ids.length > 0,
   );
-  const byRoute = useRecords(
-    "Channel",
-    { filters: [{ field: "route", op: "in", values: routes }], limit: 100 },
-    routes.length > 0,
+  const byOther = useRecords(
+    model,
+    { filters: [{ field: other, op: "in", values: others }], limit: 100 },
+    others.length > 0,
   );
-  const found = [...(byId.data?.items ?? []), ...(byRoute.data?.items ?? [])];
+  const found = [...(byId.data?.items ?? []), ...(byOther.data?.items ?? [])];
   return {
-    ready: (!ids.length || !byId.isPending) && (!routes.length || !byRoute.isPending),
-    of: (name: string) => found.find(c => c.id === name || c.route === name),
+    ready: (!ids.length || !byId.isPending) && (!others.length || !byOther.isPending),
+    of: (name: string | undefined): atom.Row<M> | undefined =>
+      name ? found.find(r => r.id === name || (r as Record<string, unknown>)[other] === name) : undefined,
   };
 }
 
@@ -64,29 +70,42 @@ const MOST_BARS = 12;
 export const WidgetView = memo(function WidgetView({
   widget: w,
   channel,
+  device,
   span,
   now,
 }: {
   widget: Widget;
-  channel?: { id: string; name?: string | null };
+  channel?: atom.Row<"Channel">;
+  /** The one it is about, if it is about one. */
+  device?: atom.Row<"Device">;
   span: Span;
   now: number;
 }) {
-  const recent = useMessages(channel?.id, span, now, about(w.device));
+  const asked = device ? { id: device.id, serial: device.external_id } : about(w.device);
+  const recent = useMessages(channel?.id, span, now, asked);
   const range = useMemo(() => rangeOf(span, now), [span, now]);
   const all = useMemo(() => {
-    const mine = msg.lines(recent.data?.messages ?? []);
-    return mine.filter(
-      l => (!w.measurement || nameOfLine(l) === w.measurement) && (!w.device || l.device === w.device),
-    );
-  }, [recent.data, w.measurement, w.device]);
+    const mine = [w.device, device?.id, device?.external_id];
+    return msg
+      .lines(recent.data?.messages ?? [])
+      .filter(l => !w.device || mine.includes(l.device))
+      .filter(l => !w.measurement || nameOfLine(l) === w.measurement);
+  }, [recent.data, w.measurement, w.device, device]);
   const overTime = w.type === "line" || w.type === "area";
   const cut = (recent.data?.total ?? 0) > (recent.data?.messages.length ?? 0);
   const drawn = all.slice(0, MOST_LINES);
   const full = useFull(channel?.id ?? "", drawn, range, cut && overTime);
-  const name = useDeviceNames(all.map(l => l.device));
+  const devices = useDevices(all.map(l => l.device));
+  const name = (who: string) => nameOf(devices(who), who);
   const title = titleOf(w, channel?.name);
-  const unit = all[0]?.unit;
+  // With different things in one chart, each says what it is, and in what.
+  const several = new Set(all.map(nameOfLine)).size > 1;
+  const units = new Set(all.map(l => l.unit));
+  const unit = units.size === 1 ? all[0]?.unit : undefined;
+  const what = (l: msg.Line) => {
+    const of = `${label(nameOfLine(l))}${l.unit && units.size > 1 ? ` (${l.unit})` : ""}`;
+    return !several ? name(l.device) : w.device ? of : `${name(l.device)}, ${of}`;
+  };
   const room = overTime ? MOST_LINES : w.type === "bar" ? MOST_BARS : all.length;
 
   const latest = all
@@ -111,7 +130,7 @@ export const WidgetView = memo(function WidgetView({
             title={title}
             unit={unit}
             onoff={all[0]?.onoff}
-            lines={full.map((l, i) => ({ key: l.key, name: name(l.device), place: i, points: l.points }))}
+            lines={full.map((l, i) => ({ key: l.key, name: what(l), place: i, points: l.points }))}
             range={range}
             old={recent.isPlaceholderData}
           />
@@ -122,11 +141,13 @@ export const WidgetView = memo(function WidgetView({
           <ul className="bars">
             {latest.slice(0, MOST_BARS).map(({ line, last }) => (
               <li key={line.key} title={new Date(last[0]).toLocaleString()}>
-                <span className="cut">{name(line.device)}</span>
+                <span className="cut">{what(line)}</span>
                 <span className="bar-of">
                   <i style={{ width: `${(Math.abs(last[1]) / most) * 100}%` }} />
                 </span>
-                <span className="num">{said(last[1], line.onoff)}</span>
+                <span className="num">
+                  {said(last[1], line.onoff)} {units.size > 1 && line.unit}
+                </span>
               </li>
             ))}
           </ul>
@@ -139,19 +160,20 @@ export const WidgetView = memo(function WidgetView({
               <b>{name(newest.line.device)}</b>
               <br />
               <span className="soft">
+                {several && `${label(nameOfLine(newest.line))}, `}
                 <Ago at={newest.last[0]} />
               </span>
             </p>
             <p className="figure num">
-              {said(newest.last[1], newest.line.onoff)} <small className="soft">{unit}</small>
+              {said(newest.last[1], newest.line.onoff)} <small className="soft">{newest.line.unit}</small>
             </p>
           </div>
         );
       case "gauge": {
         const values = newest.line.points.map(p => p[1]);
         const min = w.min ?? Math.min(0, ...values);
-        const max = w.max ?? (unit === "%" ? 100 : roundUp(Math.max(...values)));
-        return <Arc title={title} value={newest.last[1]} min={min} max={max} unit={unit} />;
+        const max = w.max ?? (newest.line.unit === "%" ? 100 : roundUp(Math.max(...values)));
+        return <Arc title={title} value={newest.last[1]} min={min} max={max} unit={newest.line.unit} />;
       }
       case "table":
         return (
@@ -247,6 +269,18 @@ function Arc(p: { title: string; value: number; min: number; max: number; unit?:
   );
 }
 
+const HINTS: Partial<Record<WidgetKind, string>> = {
+  line: "Choose one, so that all lines are on the same scale.",
+  area: "Choose one, so that all are on the same scale.",
+};
+
+const chosen = (
+  id: string | undefined,
+  of: { name?: string | null } | undefined,
+  ready: boolean,
+  none: string,
+) => (id ? { id, name: of?.name ?? (ready ? none : "") } : null);
+
 /** Adds a chart, or changes one. */
 export function WidgetDialog({
   widget,
@@ -264,8 +298,9 @@ export function WidgetDialog({
   onClose: () => void;
 }) {
   const [now, setNow] = useState(widget);
-  const channels = useChannels([now?.channel ?? ""]);
-  const channel = channels.of(now?.channel ?? "");
+  const channels = useNamed("Channel", [now?.channel]);
+  const channel = channels.of(now?.channel);
+  const devices = useNamed("Device", [now?.device]);
   const set = (change: Partial<Widget>) => setNow(w => w && { ...w, ...change });
   if (!now)
     return (
@@ -328,19 +363,23 @@ export function WidgetDialog({
               <Picker
                 {...p}
                 kind="channel"
-                value={
-                  now.channel
-                    ? {
-                        id: now.channel,
-                        name: channel?.name ?? (channels.ready ? "A channel you can't see" : ""),
-                      }
-                    : null
-                }
+                value={chosen(now.channel, channel, channels.ready, "A channel you can't see")}
                 onChange={o => set({ channel: o?.id ?? "", measurement: undefined, device: undefined })}
               />
             )}
           </Field>
-          <Field label="Measurement">
+          <Field label="Device (optional)">
+            {p => (
+              <Picker
+                {...p}
+                kind="device"
+                placeholder="All that send to it"
+                value={chosen(now.device, devices.of(now.device), devices.ready, "A device you can't see")}
+                onChange={o => set({ device: o?.id })}
+              />
+            )}
+          </Field>
+          <Field label="Measurement" hint={HINTS[now.type]}>
             {p => (
               <Measurement
                 {...p}

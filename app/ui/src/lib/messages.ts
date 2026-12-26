@@ -4,6 +4,7 @@
 // The messages of a channel over a while, as charts and tables need them.
 
 import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
 import * as atom from "../api/atom";
 import * as msg from "../api/messages";
 import { useApp } from "./app";
@@ -28,30 +29,38 @@ export interface About {
   serial?: string | null;
 }
 
+/** Those of a device are the ones that name it, and what it sent itself without saying so. */
+export async function newest(
+  workspace: string,
+  channel: string,
+  range: Partial<msg.Range>,
+  device: About | undefined,
+  signal?: AbortSignal,
+) {
+  const ask = (who: object) =>
+    msg.messages(workspace, channel, { ...range, ...who, limit: msg.MOST }, signal);
+  if (!device) {
+    const { messages, ...rest } = await ask({});
+    return { ...rest, messages: messages ?? [] };
+  }
+  const [about, own] = await Promise.all([
+    device.serial ? ask({ devices: [device.serial] }) : undefined,
+    device.id ? ask({ publisher: device.id }) : undefined,
+  ]);
+  const all = [...(about?.messages ?? []), ...(own?.messages ?? []).filter(m => !m.device_id)];
+  return {
+    total: Math.max(about?.total ?? 0, all.length),
+    messages: all.sort((a, b) => b.time - a.time),
+    sample: Boolean(own?.sample || about?.sample),
+  };
+}
+
 /** The newest messages, at most a thousand, newest first. */
 export function useMessages(channel: string | undefined, span: Span, now: number, device?: About) {
   const { workspace } = useApp();
   return useQuery({
     queryKey: ["messages", workspace.id, channel, span, now, device?.id, device?.serial],
-    queryFn: async ({ signal }) => {
-      const ask = (who: object) =>
-        msg.messages(workspace.id, channel ?? "", { ...rangeOf(span, now), ...who, limit: msg.MOST }, signal);
-      if (!device) {
-        const { messages, ...rest } = await ask({});
-        return { ...rest, messages: messages ?? [] };
-      }
-      // Those that name the device, and what it sent itself without saying so.
-      const [about, own] = await Promise.all([
-        device.serial ? ask({ devices: [device.serial] }) : undefined,
-        device.id ? ask({ publisher: device.id }) : undefined,
-      ]);
-      const all = [...(about?.messages ?? []), ...(own?.messages ?? []).filter(m => !m.device_id)];
-      return {
-        total: Math.max(about?.total ?? 0, all.length),
-        messages: all.sort((a, b) => b.time - a.time),
-        sample: Boolean(own?.sample || about?.sample),
-      };
-    },
+    queryFn: ({ signal }) => newest(workspace.id, channel ?? "", rangeOf(span, now), device, signal),
     enabled: Boolean(channel),
     placeholderData: (last, query) => (query?.queryKey[2] === channel ? last : undefined),
     staleTime: Infinity,
@@ -83,14 +92,14 @@ const isId = (text: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.tes
 export const about = (device: string | undefined): About | undefined =>
   device ? (isId(device) ? { id: device } : { serial: device }) : undefined;
 
-/** The names of devices, by id and by serial, for those that the person may see. */
-export function useDeviceNames(who: string[]) {
+/** Devices by id and by serial, those that the person may see. */
+export function useDevices(who: string[]) {
   const { workspace } = useApp();
   const all = [...new Set(who)].sort();
   const ids = all.filter(isId);
   const serials = all.filter(w => !ids.includes(w));
   const found = useQuery({
-    queryKey: ["names", workspace.id, all],
+    queryKey: ["devices", workspace.id, all],
     queryFn: async ({ signal }) => {
       const ask = async (field: string, values: string[]) => {
         if (!values.length) return [];
@@ -100,19 +109,26 @@ export function useDeviceNames(who: string[]) {
         });
         return (await Promise.all(asked)).flatMap(page => page.items);
       };
-      const names = new Map<string, string>();
+      const devices = new Map<string, atom.Row<"Device">>();
       for (const d of (await Promise.all([ask("id", ids), ask("external_id", serials)])).flat()) {
-        if (!d.name) continue;
-        names.set(d.id, d.name);
-        if (d.external_id) names.set(d.external_id, d.name);
+        devices.set(d.id, d);
+        if (d.external_id) devices.set(d.external_id, d);
       }
-      return names;
+      return devices;
     },
     enabled: all.length > 0,
     staleTime: 5 * 60_000,
     placeholderData: keepPreviousData,
   });
-  return (id: string) => found.data?.get(id) ?? (serials.includes(id) ? id : "A device you can't see");
+  return useCallback((who: string) => found.data?.get(who), [found.data]);
+}
+
+export const nameOf = (device: { name?: string | null } | undefined, who: string) =>
+  device?.name ?? (isId(who) ? "A device you can't see" : who);
+
+export function useDeviceNames(who: string[]) {
+  const of = useDevices(who);
+  return (one: string) => nameOf(of(one), one);
 }
 
 /** `flow_rate` as "Flow rate". */
