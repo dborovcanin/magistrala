@@ -7,9 +7,10 @@
 permit (principal, action == Action::"read", resource is Workspace);
 
 // Atom asks `update` here before it registers a device, and also before it
-// changes or deletes any caller in the workspace, revokes a certificate or
-// shows the audit log. So registering is for admins: operators run the devices
-// that are there.
+// changes any caller in the workspace, revokes a certificate or shows the audit
+// log. Atom 2.0.0-rc.3 asks no more than that to delete a caller; later ones ask
+// the `delete` rule of its kind. So registering is for admins: operators run the
+// devices that are there.
 permit (principal, action in [Action::"update", Action::"manage_members", Action::"manage_access", Action::"check_access", Action::"provision_pki", Action::"call_endpoints"], resource is Workspace)
 when { principal in resource.admin };
 

@@ -581,7 +581,7 @@ model = "Workspace"
 id = 1
 action = "update"
 expect = false
-why = "Atom would let them delete any service of the workspace"
+why = "Atom would let them change any service of the workspace"
 
 [[case]]
 caller = "human:10" # ada

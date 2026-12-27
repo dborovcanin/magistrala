@@ -34,6 +34,7 @@ entity DeviceTypeVersion in [Workspace, DeviceType] {
 // what messages carry. Credentials are optional: a meter behind a gateway has
 // none.
 entity Device in [Group] {
+  @search name: String,
   @search external_id?: String,
   @through("GroupDevice") groups: Set<Group>,
   deviceTypeVersion?: DeviceTypeVersion,

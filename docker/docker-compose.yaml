@@ -28,6 +28,8 @@ services:
   atom-db:
     image: docker.io/postgres:18.4-alpine3.24
     container_name: magistrala-atom-db
+    # For queries that several processes share; Docker gives 64 MB.
+    shm_size: 1gb
     restart: on-failure
     environment:
       POSTGRES_USER: ${ATOM_DB_USER}

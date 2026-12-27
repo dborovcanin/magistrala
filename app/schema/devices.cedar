@@ -32,8 +32,10 @@ permit (principal, action in [Action::"read", Action::"update", Action::"delete"
 when { context.platform_roles.contains("atom-admin") };
 
 // Putting a device in a group shares it with everyone the group is shared with.
+// A device that is an operator does not choose its own groups: it would keep
+// what they are given after it loses the role.
 permit (principal, action == Action::"update.groups", resource is Device)
-when { resource has tenant && principal in resource.tenant.operator };
+when { resource has tenant && principal in resource.tenant.operator && resource != principal };
 
 // ---- Gateways ----
 

@@ -119,8 +119,9 @@ Three things to know when you write seeds, which `proton seeds .` does not say:
   key" while loading means that: let the later file make more records first, or
   write `GroupDevice` records in place of `groups`.
 
-`migrations/postgres/0001_initial.sql` is a draft and follows the model until
-`proton migrate . --finish`.
+After a change to the models, `proton migrate . --name "what it does"` writes the
+next file in `migrations/postgres/`. Those that are there stay as they are:
+databases have them.
 
 ## The model
 
@@ -152,5 +153,5 @@ Devices are Atom's own callers, so they are not made with `/app/create`:
 4. `POST /app/members` on the channel's `publishers` or `subscribers`.
 
 The first two take an admin. Atom asks for `update` on the workspace, which also
-lets the holder delete any service in it, so operators do not have it. They do
+lets the holder change any service in it, so operators do not have it. They do
 the last two.
