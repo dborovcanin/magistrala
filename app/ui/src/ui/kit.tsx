@@ -12,6 +12,8 @@ import {
   ShieldAlert,
   ShieldBan,
   ShieldCheck,
+  Snowflake,
+  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -64,6 +66,8 @@ const STATES: Record<string, [text: string, look: "on" | "off" | "bad" | "", ico
   suspended: ["Suspended", "bad", ShieldBan],
   deprecated: ["Deprecated", "off", ShieldAlert],
   draft: ["Draft", "", PencilLine],
+  frozen: ["Frozen", "bad", Snowflake],
+  deleted: ["Deleted", "off", Trash2],
 };
 
 export function State({ of }: { of?: string | boolean | null }) {
@@ -317,16 +321,19 @@ export function Dialog({
   );
 }
 
-/** Asks before something that cannot be undone. */
+/** Asks before something that cannot be undone, or that others notice. */
 export function Confirm({
   title,
   act,
+  calm,
   onAct,
   onClose,
   children,
 }: {
   title: string;
   act: string;
+  /** Nothing is lost by it. */
+  calm?: boolean;
   onAct: () => Promise<unknown>;
   onClose: () => void;
   children: ReactNode;
@@ -349,7 +356,7 @@ export function Confirm({
       <Problem error={error} />
       <div className="row end">
         <Button onClick={onClose}>Cancel</Button>
-        <Button look="danger-main" busy={busy} onClick={go}>
+        <Button look={calm ? "main" : "danger-main"} busy={busy} onClick={go}>
           {act}
         </Button>
       </div>

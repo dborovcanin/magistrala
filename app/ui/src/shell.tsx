@@ -3,20 +3,20 @@
 
 import {
   Boxes,
-  Check,
+  Building2,
   ChevronDown,
   ChevronRight,
-  ChevronsUpDown,
   ClipboardList,
+  ContactRound,
   Cpu,
   House,
   LayoutDashboard,
   LogOut,
   Moon,
   PanelLeft,
-  Plus,
   Radio,
   RadioTower,
+  Settings,
   Settings2,
   Sun,
   UserRound,
@@ -25,12 +25,13 @@ import {
 } from "lucide-react";
 import { type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
 import { NavLink, useLocation } from "react-router";
-import { type Need, To, useApp, useMe, useTo } from "./lib/app";
+import { type Need, To, useApp, useMe, useRunsPlatform, useTo } from "./lib/app";
 import { chooseTheme, isDark } from "./lib/theme";
 import { NewWorkspace, useMayCreateWorkspace } from "./screens/start";
 import { useInvited } from "./ui/invited";
 import { Alone, Button, Menu } from "./ui/kit";
 import { Trail, Waiting } from "./ui/screen";
+import { Switcher } from "./ui/switcher";
 
 /** `at`: the first part of the address of every screen that belongs to it. */
 type Place = { path: string; name: string; icon: typeof Cpu; need?: Need; at: RegExp };
@@ -46,6 +47,7 @@ const MENU: { name?: string; places: Place[]; under?: Place[] }[] = [
     places: [
       { path: "/people", name: "People", icon: Users, need: "admin", at: /people/ },
       { path: "/teams", name: "Teams", icon: UsersRound, need: "operator", at: /team/ },
+      { path: "/workspace", name: "Settings", icon: Settings, need: "admin", at: /^workspace$/ },
     ],
   },
   {
@@ -60,15 +62,31 @@ const MENU: { name?: string; places: Place[]; under?: Place[] }[] = [
       { path: "/setup", name: "First settings", icon: RadioTower, need: "operator", at: /setup/ },
     ],
   },
+  {
+    name: "Installation",
+    places: [
+      { path: "/workspaces", name: "All workspaces", icon: Building2, need: "platform", at: /^workspaces$/ },
+      { path: "/accounts", name: "All accounts", icon: ContactRound, need: "platform", at: /^accounts$/ },
+    ],
+  },
 ];
 const PLACES = MENU.flatMap(g => [...g.places, ...(g.under ?? [])]);
 
 const phone = matchMedia("(max-width: 45rem)");
-const roleName = (is: ReturnType<typeof useApp>["is"]) =>
-  is("admin") ? "Admin" : is("operator") ? "Operator" : is("viewer") ? "Viewer" : "Guest";
+const roleName = (is: ReturnType<typeof useApp>["is"], runs?: boolean) =>
+  is("admin")
+    ? "Admin"
+    : is("operator")
+      ? "Operator"
+      : is("viewer")
+        ? "Viewer"
+        : runs
+          ? "Runs the installation"
+          : "Guest";
 
 export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut: () => void }) {
-  const { is, workspace, workspaces, switchTo } = useApp();
+  const { is, workspace, bound, switchTo } = useApp();
+  const runs = useRunsPlatform().data;
   const to = useTo();
   const path = useLocation().pathname;
   const [making, setMaking] = useState(false);
@@ -76,8 +94,7 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
   const [open, setOpen] = useState(false);
   const [end, setEnd] = useState<HTMLElement | null>(null);
   const person = useMe();
-  // Whoever was made in a workspace is bound to it, and could not use another.
-  const mayCreate = useMayCreateWorkspace(person.data?.tenant_id === null);
+  const mayCreate = useMayCreateWorkspace(!bound);
   const name = person.data?.name ?? "You";
   const invited = useInvited().data?.length ?? 0;
 
@@ -90,7 +107,8 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
     return () => document.removeEventListener("keydown", close);
   }, [open]);
 
-  const may = ({ need = "member" }: Place) => need === "anybody" || is(need);
+  const may = ({ need = "member" }: Place) =>
+    need === "platform" ? runs === true : need === "anybody" || is(need);
   const here = PLACES.find(p => p.at.test(path.split("/")[1] ?? "") && may(p));
   const trail = useMemo(() => ({ end, place: here?.path }), [end, here]);
   const link = (p: Place) => (
@@ -110,34 +128,11 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
         <To className="brand" to="/">
           <img src="/logo.svg" alt="Magistrala" />
         </To>
-        {workspaces.length > 1 || mayCreate ? (
-          <Menu
-            label="Workspace"
-            side="full"
-            look="switcher"
-            button={
-              <>
-                <span className="cut">{workspace.name}</span> <ChevronsUpDown size={16} />
-              </>
-            }
-          >
-            {workspaces.map(w => (
-              <button type="button" key={w.id} onClick={() => switchTo(w.id)}>
-                <span className="grow">{w.name}</span>
-                {w.id === workspace.id && <Check size={14} />}
-              </button>
-            ))}
-            {mayCreate && (
-              <button type="button" onClick={() => setMaking(true)}>
-                <Plus size={14} /> New workspace
-              </button>
-            )}
-          </Menu>
-        ) : (
-          <div className="switcher">
-            <span className="cut">{workspace.name}</span>
-          </div>
-        )}
+        <Switcher
+          // The record that is open isn't in the other one, but its list is there.
+          onSwitch={id => switchTo(id, here?.path)}
+          onNew={mayCreate ? () => setMaking(true) : undefined}
+        />
         <nav aria-label="Main">
           {MENU.map(
             g =>
@@ -199,7 +194,7 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
             button={
               <>
                 <span className="extra">
-                  <b>{name}</b> <small>{roleName(is)}</small>
+                  <b>{name}</b> <small>{roleName(is, runs)}</small>
                 </span>
                 <span className={`initial ${invited ? "news" : ""}`}>{name.slice(0, 1)}</span>
               </>

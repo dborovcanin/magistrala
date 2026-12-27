@@ -278,7 +278,7 @@ const icon = (Icon: typeof Search, text: string) => (
   </>
 );
 
-function Heading<R>({
+export function Heading<R>({
   of: c,
   sort,
   onSort,

@@ -7,18 +7,23 @@ import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@t
 import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, type LinkProps, useNavigate, useSearchParams } from "react-router";
 import * as atom from "../api/atom";
-import { onSignedOut } from "../api/client";
+import { ApiError, onSignedOut } from "../api/client";
 
-/** Who a screen is for. `anybody`: in whichever workspace. */
-export type Need = "anybody" | "member" | atom.Role;
+/** Who a screen is for. `platform`: whoever runs the installation; `anybody`: in whichever workspace. */
+export type Need = "anybody" | "platform" | "member" | atom.Role;
 
 interface App {
   me: string;
   workspace: atom.Workspace;
+  /** The first of those they may open, and how many there are. */
   workspaces: atom.Workspace[];
+  inAll: number;
+  /** Their account was made in this workspace, and can't be in another. */
+  bound: boolean;
   /** Everyone is a member; an admin is an operator too, and an operator a viewer. */
   is: (role: "member" | atom.Role) => boolean;
-  switchTo: (id: string) => void;
+  /** Opens another workspace, at this path. */
+  switchTo: (id: string, path?: string) => void;
 }
 
 const Context = createContext<App | null>(null);
@@ -41,7 +46,8 @@ export type Access =
 
 export function useAccess(): Access & { enter: () => Promise<void> } {
   const client = useQueryClient();
-  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [out, setOut] = useState(false);
   useEffect(() => onSignedOut(() => setOut(true)), []);
   const enter = useCallback(async () => {
@@ -52,13 +58,42 @@ export function useAccess(): Access & { enter: () => Promise<void> } {
   const me = session.data?.session?.entityId;
   const spaces = useQuery({
     queryKey: ["workspaces", me],
-    queryFn: atom.workspaces,
+    queryFn: ({ signal }) => atom.workspaces({}, { signal }),
     enabled: Boolean(me),
     staleTime: 5 * 60_000,
   });
-  const all = spaces.data?.items;
-  const wanted = params.get("tenant") ?? localStorage.getItem(LAST);
-  const workspace = all?.find(w => w.id === wanted) ?? all?.[0];
+  // Whoever runs the installation sees all of them, but Atom keeps such an account in its own.
+  const home = session.data?.session?.tenantId;
+  const listed = useMemo(
+    () => (home ? spaces.data?.items.filter(w => w.id === home) : spaces.data?.items),
+    [spaces.data, home],
+  );
+  const inAll = home ? 1 : (spaces.data?.total ?? listed?.length ?? 0);
+  const wanted = home ?? params.get("tenant") ?? localStorage.getItem(LAST) ?? "";
+  // Of very many workspaces only the first are listed: the wanted one may be another.
+  const beyond = Boolean(wanted && listed && inAll > listed.length && !listed.some(w => w.id === wanted));
+  const other = useQuery({
+    queryKey: ["workspaces", me, "one", wanted],
+    queryFn: async ({ signal }) => {
+      try {
+        return await atom.workspace(wanted, { signal });
+      } catch (e) {
+        if (e instanceof ApiError && [400, 403, 404].includes(e.status)) return null;
+        throw e;
+      }
+    },
+    enabled: beyond,
+    staleTime: 5 * 60_000,
+  });
+  const extra = beyond ? other.data : null;
+  const all = useMemo(() => (extra && listed ? [extra, ...listed] : listed), [extra, listed]);
+  const workspace =
+    extra === undefined
+      ? undefined
+      : (all?.find(w => w.id === wanted) ??
+        // One that is closed is opened only when they ask for it.
+        all?.find(w => (w.status ?? "active") === "active") ??
+        all?.[0]);
   const roles = useQuery({
     queryKey: ["roles", me, workspace?.id],
     queryFn: () => atom.myRoles(workspace?.id ?? ""),
@@ -67,11 +102,11 @@ export function useAccess(): Access & { enter: () => Promise<void> } {
   });
 
   const switchTo = useCallback(
-    (id: string) => {
+    (id: string, path = "/home") => {
       localStorage.setItem(LAST, id);
-      setParams({ tenant: id });
+      navigate(`${path}?tenant=${id}`);
     },
-    [setParams],
+    [navigate],
   );
   const held = roles.data?.roles;
   const app = useMemo((): App | undefined => {
@@ -81,10 +116,12 @@ export function useAccess(): Access & { enter: () => Promise<void> } {
       me,
       workspace,
       workspaces: all,
+      inAll,
+      bound: Boolean(home),
       switchTo,
       is: role => role === "member" || atom.ROLES.indexOf(role) >= rank,
     };
-  }, [me, workspace, all, held, switchTo]);
+  }, [me, workspace, all, inAll, home, held, switchTo]);
 
   useEffect(() => {
     if (workspace) localStorage.setItem(LAST, workspace.id);
@@ -93,7 +130,7 @@ export function useAccess(): Access & { enter: () => Promise<void> } {
   if (app) return { state: "in", app, out, enter };
   if (session.isPending) return { state: "loading", enter };
   if (out || (session.data && !me)) return { state: "signed-out", enter };
-  for (const q of [session, spaces, roles])
+  for (const q of [session, spaces, other, roles])
     if (q.error) return { state: "failed", error: q.error, again: () => void q.refetch(), enter };
   return { state: all && !all.length ? "nowhere" : "loading", enter };
 }
@@ -126,6 +163,16 @@ export function useMe() {
     staleTime: Number.POSITIVE_INFINITY,
   });
 }
+
+/** Whether they look after the whole installation. */
+export function useRunsPlatform() {
+  return useQuery({
+    queryKey: ["runs-platform"],
+    queryFn: ({ signal }) => atom.runsPlatform({ signal }),
+    staleTime: 5 * 60_000,
+  });
+}
+
 /** An address in this workspace: it says which one where there are several. */
 export function useTo() {
   const { workspace, workspaces } = useApp();
@@ -185,6 +232,23 @@ export function useRecords<M extends atom.Model>(model: M, q: atom.ListQuery, en
 }
 
 const PAGE = 50;
+
+/** A page at a time, of what is asked for by how many came before it: people, workspaces. */
+export function useOffsets<P extends atom.Page<unknown>>(
+  queryKey: unknown[],
+  read: (offset: number, options: { signal: AbortSignal }) => Promise<P>,
+) {
+  return useInfiniteQuery({
+    queryKey,
+    queryFn: ({ pageParam, signal }) => read(pageParam, { signal }),
+    initialPageParam: 0,
+    getNextPageParam: (last, _, offset) =>
+      last.items.length && offset + last.items.length < (last.total ?? 0)
+        ? offset + last.items.length
+        : undefined,
+    placeholderData: keepPreviousData,
+  });
+}
 
 /** Records that belong to one: the first of them, how many there are, and the way to more. */
 export function useParts<M extends atom.Model>(model: M, q: atom.ListQuery, enabled = true) {

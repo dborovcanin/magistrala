@@ -1,13 +1,19 @@
 // Copyright (c) Abstract Machines
 // SPDX-License-Identifier: Apache-2.0
 
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { CirclePlus, Ellipsis, Plus, Trash2, UserMinus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import * as atom from "../api/atom";
-import { To, useApp, useChanged, useGo, useMay, useParts, useRecord } from "../lib/app";
+import { ApiError } from "../api/client";
+import { To, useApp, useChanged, useGo, useMay, useOffsets, useParts, useRecord } from "../lib/app";
+import { each, type Failure } from "../lib/batch";
+import { addPerson, readEmails } from "../lib/people";
+import { ROLES, roleOf, rolesFrom } from "../lib/roles";
+import { Failures, Progress, several } from "../ui/bulk";
 import { common, RecordForm } from "../ui/form";
+import { Invites, useInvites } from "../ui/invites";
 import {
   Ago,
   Badge,
@@ -29,45 +35,25 @@ import { Part } from "../ui/parts";
 import { Loaded, Screen, Waiting } from "../ui/screen";
 import { Times } from "./channels";
 
-const ROLES: [atom.Role | "guest", string, string][] = [
-  ["admin", "Admin", "Everything: people, devices and the workspace itself"],
-  ["operator", "Operator", "Runs the devices and channels, and shares them"],
-  ["viewer", "Viewer", "Sees all devices and their messages, and changes none"],
-  ["guest", "Guest", "Sees only what is shared with them"],
-];
-const roleOf = (roles: string[] = []) => ROLES.find(([r]) => roles.includes(r))?.[0] ?? "guest";
-const rolesFrom = (role: string) => (role === "guest" ? [] : [role]);
-
 export function People() {
   const { workspace, me } = useApp();
   const say = useToast();
   const changed = useChanged();
   const [text, setText] = useState("");
   const [adding, setAdding] = useState(false);
+  const [show, setShow] = useState<"in" | "invited">("in");
   const [leaves, setLeaves] = useState<atom.Entity>();
   const [error, setError] = useState<unknown>();
   const wanted = usePaused(text.trim());
-  const members = useInfiniteQuery({
-    queryKey: ["members", workspace.id, wanted],
-    queryFn: async ({ pageParam, signal }) => {
-      const page = await atom.members(workspace.id, { q: wanted, offset: pageParam }, { signal });
-      // Devices and services may be members too, and have their own pages.
-      const people = page.items.filter(m => m.kind === "human");
-      const ids = people.map(p => p.id);
-      return { ...page, people, roles: await atom.rolesOf(workspace.id, ids, { signal }) };
-    },
-    initialPageParam: 0,
-    getNextPageParam: (last, _, offset) =>
-      last.items.length && offset + last.items.length < (last.total ?? 0)
-        ? offset + last.items.length
-        : undefined,
-    placeholderData: keepPreviousData,
+  const members = useOffsets(["members", workspace.id, wanted], async (offset, options) => {
+    const page = await atom.members(workspace.id, { q: wanted, offset }, options);
+    // Devices and services may be members too, and have their own pages.
+    const people = page.items.filter(m => m.kind === "human");
+    const ids = people.map(p => p.id);
+    return { ...page, people, roles: await atom.rolesOf(workspace.id, ids, options) };
   });
   const end = useEnd(members);
-  const invited = useQuery({
-    queryKey: ["invitations", workspace.id],
-    queryFn: ({ signal }) => atom.invitations(workspace.id, { signal }),
-  });
+  const waiting = useInvites("pending").data?.pages[0]?.total;
   const pages = members.data?.pages ?? [];
   // Atom orders them by when they were created: of several made at one moment, as
   // by an import, some may come on two pages, and others on none.
@@ -93,15 +79,25 @@ export function People() {
       title="People"
       actions={
         <Button look="main" onClick={() => setAdding(true)}>
-          <CirclePlus size={16} /> Add person
+          <CirclePlus size={16} /> Add people
         </Button>
       }
     >
       <div className="row">
-        <SearchBox label="Find a person" value={text} onChange={setText} />
+        <Choice
+          label="Who"
+          value={show}
+          options={[
+            ["in", "In the workspace"],
+            ["invited", waiting ? `Invited (${waiting.toLocaleString()})` : "Invited"],
+          ]}
+          onChange={setShow}
+        />
+        {show === "in" && <SearchBox label="Find a person" value={text} onChange={setText} />}
       </div>
       <Problem error={error ?? members.error} />
-      <div className="card">
+      {show === "invited" && <Invites />}
+      <div className="card" hidden={show !== "in"}>
         {members.isPending ? (
           <div className="in">
             <span className="wait" />
@@ -183,36 +179,7 @@ export function People() {
           </div>
         )}
       </div>
-      {Boolean(invited.data?.items.length) && (
-        <Card title="Invited by email" bare>
-          <ul className="items">
-            {invited.data?.items.map(i => (
-              <li key={i.id}>
-                <span className="grow cut">{i.invitee_email ?? i.invitee_name}</span>
-                <span className="soft">
-                  {ROLES.find(([r]) => r === roleOf(i.roles))?.[1]}, <Ago at={Date.parse(i.created_at)} />
-                </span>
-                <Button
-                  small
-                  look="quiet"
-                  onClick={async () => {
-                    setError(undefined);
-                    try {
-                      await atom.uninvite(workspace.id, i.id);
-                      await changed();
-                    } catch (e) {
-                      setError(e);
-                    }
-                  }}
-                >
-                  Take back
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-      {adding && <AddPerson onClose={() => setAdding(false)} />}
+      {adding && <AddPeople onClose={() => setAdding(false)} />}
       {leaves && (
         <Confirm
           title={`Remove ${leaves.name}?`}
@@ -232,7 +199,9 @@ export function People() {
   );
 }
 
-function AddPerson({ onClose }: { onClose: () => void }) {
+const UNSENT = new ApiError(400, "Invited, but the email could not go out. Send it again under “Invited”.");
+
+function AddPeople({ onClose }: { onClose: () => void }) {
   const { workspace } = useApp();
   const say = useToast();
   const changed = useChanged();
@@ -240,7 +209,10 @@ function AddPerson({ onClose }: { onClose: () => void }) {
   const [role, setRole] = useState("viewer");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
-  const [email, setEmail] = useState("");
+  const [emails, setEmails] = useState("");
+  const [done, setDone] = useState<number>();
+  const [failed, setFailed] = useState<Failure<string>[]>([]);
+  const stop = useRef<AbortController>(null);
   const [known, setKnown] = useState<atom.Person>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -248,37 +220,39 @@ function AddPerson({ onClose }: { onClose: () => void }) {
   const found = useQuery({
     queryKey: ["assignable", workspace.id, wanted],
     queryFn: ({ signal }) => atom.assignable(workspace.id, wanted, { signal }),
-    enabled: way === "known" && Boolean(wanted),
+    enabled: way === "known" && wanted.length > 2,
   });
   const people = found.data?.items.filter(p => p.kind === "human") ?? [];
+  const mail = readEmails(emails);
+  const inviteAll = async () => {
+    const watch = new AbortController();
+    stop.current = watch;
+    setFailed([]);
+    setDone(0);
+    const invite = (to: string) => atom.invite(workspace.id, to, rolesFrom(role));
+    const wrong = await each(mail.good, invite, { tell: setDone, signal: watch.signal });
+    setDone(undefined);
+    // Atom keeps an invitation whose email could not go out.
+    await changed();
+    if (watch.signal.aborted) return;
+    if (!wrong.length) {
+      say(mail.good.length === 1 ? `${mail.good[0]} is invited` : `${mail.good.length} people are invited`);
+      return onClose();
+    }
+    const kept = await atom.invitations(workspace.id, "pending", 0).catch(() => undefined);
+    const mails = new Set(kept?.items.map(i => i.invitee_email?.toLowerCase()));
+    setFailed(wrong.map(f => (mails.has(f.item.toLowerCase()) ? { ...f, error: UNSENT } : f)));
+    setEmails(wrong.map(f => f.item).join("\n"));
+    setBusy(false);
+  };
   const submit = async () => {
     setBusy(true);
     setError(undefined);
+    if (way === "mail") return inviteAll();
     try {
-      if (way === "mail") {
-        try {
-          await atom.invite(workspace.id, email.trim(), rolesFrom(role));
-        } catch (e) {
-          // Atom keeps the invitation when only its email could not go out.
-          await changed();
-          throw e;
-        }
-        await changed();
-        say(`${email.trim()} is invited`);
-        return onClose();
-      }
       if (way === "known") {
         if (known) await atom.addMember(workspace.id, known.id, rolesFrom(role));
-      } else {
-        const person = await atom.createEntity({ kind: "human", name: name.trim(), tenant_id: workspace.id });
-        try {
-          await atom.setPassword(person.id, password);
-          await atom.addMember(workspace.id, person.id, rolesFrom(role));
-        } catch (e) {
-          await atom.deleteEntity(person.id).catch(() => {});
-          throw e;
-        }
-      }
+      } else await addPerson(workspace.id, { name: name.trim(), password, roles: rolesFrom(role) });
       await changed();
       say(`${known?.name ?? name.trim()} is in ${workspace.name}`);
       onClose();
@@ -288,7 +262,13 @@ function AddPerson({ onClose }: { onClose: () => void }) {
     }
   };
   return (
-    <Dialog title="Add a person" onClose={onClose}>
+    <Dialog
+      title="Add people"
+      onClose={() => {
+        stop.current?.abort();
+        onClose();
+      }}
+    >
       <form
         className="form"
         onSubmit={e => {
@@ -312,16 +292,21 @@ function AddPerson({ onClose }: { onClose: () => void }) {
           />
         </div>
         {way === "mail" ? (
-          <Field label="Email" hint="They get a link to join, and make an account if they have none.">
+          <Field
+            label="Emails"
+            hint="One, or several with commas or lines between them. They get a link to join, and make an account if they have none."
+            wrong={mail.wrong.length ? `No email address: ${mail.wrong.slice(0, 5).join(", ")}` : undefined}
+          >
             {p => (
-              <input
+              <textarea
                 {...p}
                 className="input"
-                type="email"
+                rows={4}
                 required
                 autoComplete="off"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
+                spellCheck={false}
+                value={emails}
+                onChange={e => setEmails(e.target.value)}
               />
             )}
           </Field>
@@ -341,7 +326,7 @@ function AddPerson({ onClose }: { onClose: () => void }) {
             </Field>
             <Field
               label="First password"
-              hint="At least 8 characters. Give it to them yourself; they can change it in the menu under their name."
+              hint="At least 8 characters. Give it to them yourself; they can change it under “Your account”."
             >
               {p => (
                 <input
@@ -365,7 +350,7 @@ function AddPerson({ onClose }: { onClose: () => void }) {
             </Button>
           </div>
         ) : (
-          <Field label="Name" hint="Of a person who signs in to another workspace here.">
+          <Field label="Name" hint="Of a person who has an account here: three letters of it, or more.">
             {p => (
               <>
                 <input
@@ -376,7 +361,7 @@ function AddPerson({ onClose }: { onClose: () => void }) {
                   value={name}
                   onChange={e => setName(e.target.value)}
                 />
-                {wanted && !found.isPending && (
+                {wanted.length > 2 && !found.isPending && (
                   <ul className="items card">
                     {people.map(person => (
                       <li key={person.id}>
@@ -404,11 +389,29 @@ function AddPerson({ onClose }: { onClose: () => void }) {
             </select>
           )}
         </Field>
+        {failed.length > 0 && <Failures of={failed} name={to => to} />}
+        {done !== undefined && mail.good.length > 1 && <Progress done={done} of={mail.good.length} />}
         <Problem error={error ?? found.error} />
         <div className="row end">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" look="main" busy={busy} disabled={way === "known" && !known}>
-            {way === "mail" ? "Invite" : "Add"}
+          <Button
+            onClick={() => {
+              stop.current?.abort();
+              onClose();
+            }}
+          >
+            {done === undefined ? "Cancel" : "Stop"}
+          </Button>
+          <Button
+            type="submit"
+            look="main"
+            busy={busy}
+            disabled={way === "mail" ? !mail.good.length || mail.wrong.length > 0 : way === "known" && !known}
+          >
+            {way !== "mail"
+              ? "Add"
+              : mail.good.length > 1
+                ? `Invite ${several(mail.good.length, ["person", "people"])}`
+                : "Invite"}
           </Button>
         </div>
       </form>
@@ -426,7 +429,7 @@ export function Teams() {
   return (
     <Screen
       id="teams"
-      title={is("admin") ? "People" : "Teams"}
+      title="Teams"
       actions={
         is("admin") && (
           <To className={buttonClass({ look: "main" })} to="/new-team" data-action="create">

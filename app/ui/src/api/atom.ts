@@ -112,6 +112,20 @@ export const setMember = (
   gone = false,
 ) => app<void>("members", { tenant_id: tenant, model, id, field, member, remove: gone });
 
+/** One of several changes made together. */
+export type Write =
+  | { op: "create"; model: Model; values: object }
+  | { op: "update"; model: Model; id: string; values: object }
+  | { op: "delete"; model: Model; id: string }
+  | { op: "members"; model: Model; id: string; field: string; member: string; remove?: boolean };
+
+/** Makes all of these changes, or none of them: a hundred at most. */
+export const write = (tenant: string, writes: Write[]) =>
+  app<Page<{ id: string }>>("write", {
+    tenant_id: tenant,
+    writes: writes.map(w => ("values" in w ? { ...w, values: written(w.values) } : w)),
+  });
+
 /** Everything the person may do with one record, in one question. */
 export async function access(
   tenant: string,
@@ -165,7 +179,8 @@ export const unshare = (tenant: string, id: string) =>
 
 export interface Session {
   authenticated: boolean;
-  session?: { entityId: string };
+  /** `tenantId`: the workspace that the account was made in, and cannot leave. */
+  session?: { entityId: string; tenantId?: string | null };
 }
 
 export const session = () => call<Session>("/atom/auth/session", { once: true });
@@ -246,6 +261,7 @@ export const revokeAccessToken = (id: string) =>
 
 // Invitations by email
 
+export type InvitationState = "pending" | "accepted" | "rejected" | "revoked";
 export interface Invitation {
   id: string;
   tenant_id: string;
@@ -253,12 +269,20 @@ export interface Invitation {
   invitee_name: string | null;
   roles: string[];
   created_at: string;
+  accepted_at?: string | null;
+  rejected_at?: string | null;
+  revoked_at?: string | null;
 }
 /** The most members, or invitations, that Atom gives at once, whatever it is asked for. */
 const MOST = 100;
 
-export const invitations = (tenant: string, { signal }: Signal = {}) =>
-  call<Page<Invitation>>(`/atom/tenants/${tenant}/invitations${query({ state: "pending", limit: MOST })}`, {
+export const invitations = (
+  tenant: string,
+  state: InvitationState,
+  offset: number,
+  { signal }: Signal = {},
+) =>
+  call<Page<Invitation>>(`/atom/tenants/${tenant}/invitations${query({ state, offset, limit: MOST })}`, {
     signal,
   });
 /** Those the person got, and did not answer. */
@@ -278,18 +302,41 @@ export const acceptInvitation = (token: string) =>
 export interface Workspace {
   id: string;
   name: string;
+  /** What its devices may write in topics in place of the id. */
+  alias?: string | null;
+  status?: "active" | "inactive" | "frozen" | "deleted";
+  created_at?: string;
 }
 export type Role = "admin" | "operator" | "viewer";
 export const ROLES: Role[] = ["admin", "operator", "viewer"];
 
-export const workspaces = () => call<Page<Workspace>>("/atom/tenants?limit=100");
-export const mayCreateWorkspace = async ({ signal }: Signal = {}) => {
-  const platform = { model: "Platform", id: "00000000-0000-0000-0000-000000000000", action: "create_tenant" };
-  return (await app<{ allowed: boolean }>("check", platform, signal)).allowed;
+/** What Atom finds workspaces and people by. */
+type Find = Partial<Record<"q" | "status" | "deleted" | "order" | "dir", string>> & {
+  limit?: number;
+  offset?: number;
 };
+/** Those the person may see, by name. */
+export const workspaces = (ask: Find = {}, { signal }: Signal = {}) =>
+  call<Page<Workspace>>(`/atom/tenants${query({ order: "name", dir: "asc", limit: MOST, ...ask })}`, {
+    signal,
+  });
+const onPlatform =
+  (action: string) =>
+  async ({ signal }: Signal = {}) => {
+    const platform = { model: "Platform", id: "00000000-0000-0000-0000-000000000000", action };
+    return (await app<{ allowed: boolean }>("check", platform, signal)).allowed;
+  };
+export const mayCreateWorkspace = onPlatform("create_tenant");
+/** Whether they look after the whole installation. */
+export const runsPlatform = onPlatform("manage_platform");
 export const workspace = (id: string, { signal }: Signal = {}) =>
   call<Workspace>(`/atom/tenants/${id}`, { signal });
 export const createWorkspace = (name: string) => call<Workspace>("/atom/tenants", { body: { name } });
+export const updateWorkspace = (id: string, values: { name?: string; alias?: string | null }) =>
+  call<Workspace>(`/atom/tenants/${id}`, { method: "PATCH", body: values });
+export const setWorkspace = (id: string, to: "enable" | "disable" | "freeze" | "restore") =>
+  call<Workspace>(`/atom/tenants/${id}/${to}`, { method: "POST" });
+export const deleteWorkspace = (id: string) => call<void>(`/atom/tenants/${id}`, { method: "DELETE" });
 export const myRoles = (tenant: string) => call<{ roles: string[] }>(`/atom/tenants/${tenant}/my-roles`);
 
 export interface Entity {
@@ -301,6 +348,36 @@ export interface Entity {
   status: string;
   attributes: Record<string, unknown>;
   created_at?: string;
+  deleted_at?: string | null;
+}
+
+/** Several questions in one request, and their answers in that order. */
+async function together<T>(asks: string[], signal?: AbortSignal): Promise<T[]> {
+  if (!asks.length) return [];
+  const body = { query: `{ ${asks.map((ask, i) => `a${i}: ${ask}`).join("\n")} }` };
+  const { data } = await call<{ data?: Record<string, T> | null }>("/atom/graphql", { body, signal });
+  if (!data) throw new Error("Atom did not answer.");
+  return asks.map((_, i) => data[`a${i}`] as T);
+}
+export interface Memberships {
+  total: number;
+  items: { tenantId: string; roles: string[] }[];
+}
+/** What the person is in each of these workspaces. */
+export async function myRolesIn(tenants: string[], { signal }: Signal = {}) {
+  const roles = await together<string[]>(
+    tenants.map(id => `myTenantRoles(tenantId: "${id}")`),
+    signal,
+  );
+  return new Map(tenants.map((id, i) => [id, roles[i] ?? []]));
+}
+/** Where each of these people is a member, the first few of them. */
+export async function workspacesOf(people: string[], { signal }: Signal = {}) {
+  const all = await together<Memberships>(
+    people.map(id => `memberships(entityId: "${id}", limit: 3) { total items { tenantId roles } }`),
+    signal,
+  );
+  return new Map(people.map((id, i) => [id, all[i]]));
 }
 
 export const members = (
@@ -319,16 +396,11 @@ export const assignable = (tenant: string, q: string, { signal }: Signal = {}) =
  * too, thousands of them, so each person is asked about, in one request.
  */
 export async function rolesOf(tenant: string, ids: string[], { signal }: Signal = {}) {
-  type Answer = { data?: Record<string, { items: { entityId: string; roles: string[] }[] }> | null };
-  const held = new Map<string, string[]>();
-  if (!ids.length) return held;
-  const one = (id: string, i: number) =>
-    `p${i}: memberships(tenantId: "${tenant}", entityId: "${id}", limit: 1) { items { entityId roles } }`;
-  const body = { query: `{ ${ids.map(one).join("\n")} }` };
-  const { data } = await call<Answer>("/atom/graphql", { body, signal });
-  if (!data) throw new Error("Atom did not say who has which role.");
-  for (const { items } of Object.values(data)) for (const m of items) held.set(m.entityId, m.roles);
-  return held;
+  const one = (id: string) =>
+    `memberships(tenantId: "${tenant}", entityId: "${id}", limit: 1) { items { entityId roles } }`;
+  type Answer = { items: { entityId: string; roles: string[] }[] };
+  const answers = await together<Answer>(ids.map(one), signal);
+  return new Map(answers.flatMap(a => a.items.map(m => [m.entityId, m.roles])));
 }
 export const addMember = (tenant: string, id: string, roles: string[]) =>
   call<void>(`/atom/tenants/${tenant}/members/${id}`, { method: "PUT", body: { roles } });
@@ -376,7 +448,11 @@ export async function names(tenant: string, people: string[], teams: string[], o
 // People and devices themselves
 
 export const createEntity = (
-  entity: Pick<Entity, "kind" | "name"> & { external_id?: string; tenant_id?: string },
+  entity: Pick<Entity, "kind" | "name"> & {
+    external_id?: string;
+    tenant_id?: string;
+    attributes?: Record<string, unknown>;
+  },
 ) => call<Entity>("/atom/entities", { body: { attributes: {}, ...entity } });
 export const updateEntity = (
   id: string,
@@ -387,8 +463,21 @@ export const entity = (id: string, { signal }: Signal = {}) =>
 export const setEnabled = (id: string, enabled: boolean) =>
   call<void>(`/atom/entities/${id}/${enabled ? "enable" : "disable"}`, { method: "POST" });
 export const deleteEntity = (id: string) => call<void>(`/atom/entities/${id}`, { method: "DELETE" });
+export const restoreEntity = (id: string) => call<Entity>(`/atom/entities/${id}/restore`, { method: "POST" });
 export const setPassword = (id: string, password: string) =>
   call<void>(`/atom/entities/${id}/password`, { method: "PUT", body: { password } });
+
+/** Everybody who has an account, in whichever workspace. */
+export const accounts = (ask: Find, { signal }: Signal = {}) =>
+  call<Page<Entity>>(`/atom/entities${query({ kind: "human", ...ask })}`, { signal });
+const RUNS = "atom-admin";
+/** Who looks after the whole installation. */
+export async function platformAdmins({ signal }: Signal = {}) {
+  const held = await call<{ principal_id: string; role: string }[]>("/atom/platform-roles", { signal });
+  return held.filter(h => h.role === RUNS).map(h => h.principal_id);
+}
+export const setPlatformAdmin = (id: string, is: boolean) =>
+  call<void>(`/atom/platform-roles/${id}/${RUNS}`, { method: is ? "PUT" : "DELETE" });
 
 export interface Credential {
   id: string;

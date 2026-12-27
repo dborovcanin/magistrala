@@ -17,7 +17,7 @@ import "@fontsource-variable/inter";
 import "./theme.css";
 import * as atom from "./api/atom";
 import { ApiError } from "./api/client";
-import { AppProvider, type Need, useAccess, useTo } from "./lib/app";
+import { AppProvider, type Need, useAccess, useApp, useRunsPlatform, useTo } from "./lib/app";
 import { from, loadScreens } from "./lib/screens";
 import { applyTheme } from "./lib/theme";
 import { SignIn } from "./screens/sign-in";
@@ -36,6 +36,8 @@ const dashboards = () => import("./screens/dashboards");
 const people = () => import("./screens/people");
 const setup = () => import("./screens/setup");
 const me = () => import("./screens/me");
+const workspaces = () => import("./screens/workspaces");
+const accounts = () => import("./screens/accounts");
 const account = () => import("./screens/account");
 
 const ResetPassword = from(account, "ResetPassword");
@@ -78,10 +80,18 @@ const SCREENS: [path: string, need: Need, screen: ComponentType][] = [
   ["/edit-team/:id", "admin", from(people, "EditTeam")],
   ["/new-team-member", "admin", from(people, "NewTeamMember")],
   ["/account", "anybody", from(me, "Account")],
+  ["/workspace", "admin", from(workspaces, "WorkspaceSettings")],
+  ["/workspaces", "platform", from(workspaces, "Workspaces")],
+  ["/accounts", "platform", from(accounts, "Accounts")],
 ];
 
 function Start() {
-  return <Navigate to={useTo()("/home")} replace />;
+  const to = useTo();
+  const guest = !useApp().is("viewer");
+  const runs = useRunsPlatform();
+  if (guest && runs.isPending) return <Waiting />;
+  // Without a role in it, whoever runs the installation has little to do in this workspace.
+  return <Navigate to={to(guest && runs.data ? "/workspaces" : "/home")} replace />;
 }
 
 const Late = ({ screen }: { screen: ReactNode }) => (

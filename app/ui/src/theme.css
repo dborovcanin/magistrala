@@ -924,6 +924,10 @@ textarea.input {
 .table .right {
   text-align: end;
 }
+progress {
+  height: 0.5rem;
+  accent-color: var(--act);
+}
 .table .clip {
   max-width: 24rem;
   overflow: hidden;

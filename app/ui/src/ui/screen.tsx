@@ -9,7 +9,7 @@ import { createContext, type ReactNode, use, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
 import { ApiError } from "../api/client";
-import { type Need, To, useApp } from "../lib/app";
+import { type Need, To, useApp, useRunsPlatform } from "../lib/app";
 import { Empty, Problem } from "./kit";
 
 /** Where in the bar above a screen says what it is, and the place of the menu it is in. */
@@ -90,9 +90,40 @@ export function Closed({ gone }: { gone?: boolean }) {
   );
 }
 
+/** For a workspace that whoever runs the installation has closed. */
+function Shut() {
+  const { workspace } = useApp();
+  const runs = useRunsPlatform().data;
+  return (
+    <main className="screen" data-screen="none">
+      <Empty title={`${workspace.name} is ${workspace.status === "frozen" ? "frozen" : "disabled"}`}>
+        <p>
+          Nothing in it is lost, but nobody can work in it for now.{" "}
+          {!runs && "Ask whoever runs this installation to open it again."}
+        </p>
+        {runs && (
+          <To className="button" to="/workspaces">
+            Go to all workspaces
+          </To>
+        )}
+      </Empty>
+    </main>
+  );
+}
+
 export function Guard({ need, children }: { need: Need; children: ReactNode }) {
-  const { is } = useApp();
-  return need === "anybody" || is(need) ? children : <Closed />;
+  const { is, workspace } = useApp();
+  if (need === "anybody") return children;
+  if (need === "platform") return <Runners>{children}</Runners>;
+  if ((workspace.status ?? "active") !== "active") return <Shut />;
+  return is(need) ? children : <Closed />;
+}
+
+function Runners({ children }: { children: ReactNode }) {
+  const runs = useRunsPlatform();
+  if (runs.isPending) return <Waiting />;
+  if (runs.error) return <Problem error={runs.error} again={() => void runs.refetch()} />;
+  return runs.data ? children : <Closed />;
 }
 
 /** Waits for a record, then shows it; says so when there is none to see. */
