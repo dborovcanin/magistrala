@@ -3,11 +3,12 @@
 
 // The messages of a channel over a while, as charts and tables need them.
 
-import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { keepPreviousData, type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef } from "react";
 import * as atom from "../api/atom";
 import * as msg from "../api/messages";
 import { useApp } from "./app";
+import { askedFor, total, whole as wholeOf } from "./totals";
 
 const HOUR = 3_600_000;
 export const SPANS = {
@@ -29,6 +30,45 @@ export interface About {
   serial?: string | null;
 }
 
+/** The two questions that find all of a device's messages: about it, and from it. */
+const ways = ({ serial, id }: About): [about?: msg.MessageQuery, own?: msg.MessageQuery] => [
+  serial ? { devices: [serial] } : undefined,
+  id ? { publisher: id } : undefined,
+];
+
+/** All messages of a while, for a file. */
+export async function whole(
+  workspace: string,
+  channel: string,
+  range: msg.Range,
+  {
+    device,
+    only,
+    most,
+    tell,
+    signal,
+  }: {
+    device?: About;
+    only?: msg.Only;
+    most: number;
+    tell?: (n: number) => void;
+    signal?: AbortSignal;
+  },
+) {
+  const all: msg.Message[] = [];
+  for (const [i, way] of (device ? ways(device) : [{}]).entries()) {
+    if (!way) continue;
+    const found = await msg.every(
+      part => msg.messages(workspace, channel, { ...only, ...way, ...part }, signal),
+      range,
+      most,
+      n => tell?.(all.length + n),
+    );
+    for (const m of found) if (!i || !m.device_id) all.push(m);
+  }
+  return all.sort((a, b) => b.time - a.time);
+}
+
 /** Those of a device are the ones that name it, and what it sent itself without saying so. */
 export async function newest(
   workspace: string,
@@ -36,17 +76,15 @@ export async function newest(
   range: Partial<msg.Range>,
   device: About | undefined,
   signal?: AbortSignal,
+  only?: msg.Only,
 ) {
   const ask = (who: object) =>
-    msg.messages(workspace, channel, { ...range, ...who, limit: msg.MOST }, signal);
+    msg.messages(workspace, channel, { ...only, ...range, ...who, limit: msg.MOST }, signal);
   if (!device) {
     const { messages, ...rest } = await ask({});
     return { ...rest, messages: messages ?? [] };
   }
-  const [about, own] = await Promise.all([
-    device.serial ? ask({ devices: [device.serial] }) : undefined,
-    device.id ? ask({ publisher: device.id }) : undefined,
-  ]);
+  const [about, own] = await Promise.all(ways(device).map(way => way && ask(way)));
   const all = [...(about?.messages ?? []), ...(own?.messages ?? []).filter(m => !m.device_id)];
   return {
     total: Math.max(about?.total ?? 0, all.length),
@@ -56,27 +94,78 @@ export async function newest(
 }
 
 /** The newest messages, at most a thousand, newest first. */
-export function useMessages(channel: string | undefined, span: Span, now: number, device?: About) {
+export function useMessages(
+  channel: string | undefined,
+  range: msg.Range,
+  device?: About,
+  only?: msg.Only,
+  enabled = true,
+) {
   const { workspace } = useApp();
+  const wanted = recent(workspace.id, channel, range, device, only);
   return useQuery({
-    queryKey: ["messages", workspace.id, channel, span, now, device?.id, device?.serial],
-    queryFn: ({ signal }) => newest(workspace.id, channel ?? "", rangeOf(span, now), device, signal),
-    enabled: Boolean(channel),
+    ...wanted,
+    enabled: enabled && wanted.enabled,
     placeholderData: (last, query) => (query?.queryKey[2] === channel ? last : undefined),
-    staleTime: Infinity,
-    gcTime: 60_000,
-    retry: false,
   });
 }
 
+type Recent = Awaited<ReturnType<typeof newest>>;
+
+const recent = (
+  workspace: string,
+  channel: string | undefined,
+  range: msg.Range,
+  device?: About,
+  only?: msg.Only,
+) => ({
+  queryKey: ["messages", workspace, channel, range, device?.id, device?.serial, only],
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    newest(workspace, channel ?? "", range, device, signal, only),
+  enabled: Boolean(channel),
+  staleTime: Number.POSITIVE_INFINITY,
+  gcTime: 60_000,
+  retry: false,
+});
+
+/** The same of several channels or devices at once. Those that can't be read are passed over. */
+export function useSeveral(from: { channel?: string; device?: About }[], range: msg.Range) {
+  const { workspace } = useApp();
+  const found = useQueries({
+    queries: from.map(({ channel, device }) => recent(workspace.id, channel, range, device)),
+    combine: together,
+  });
+  // What was there stays until there is something newer: several have no way of their own to keep it.
+  const who = JSON.stringify(from);
+  const last = useRef<{ who: string; data: typeof found.data }>(undefined);
+  useEffect(() => {
+    if (!found.isPending) last.current = { who, data: found.data };
+  }, [found, who]);
+  const kept = found.isPending && last.current?.who === who ? last.current.data : undefined;
+  return { ...found, data: kept ?? found.data, isPending: found.isPending && !kept, isOld: Boolean(kept) };
+}
+
+/** All of them as one: what each has, in their order. */
+const together = (all: UseQueryResult<Recent>[]) => ({
+  data: all.map(q => q.data),
+  isPending: all.some(q => q.isLoading),
+  error: all.every(q => q.error) ? all[0]?.error : undefined,
+});
+
 /** The same lines over the whole range, averaged, where only a part of them was loaded. */
-export function useFull(channel: string, lines: msg.Line[], range: msg.Range, cut: boolean): msg.Line[] {
+export function useFull(
+  channel: string,
+  lines: msg.Line[],
+  range: msg.Range,
+  cut: boolean,
+  how?: msg.Averaged,
+): msg.Line[] {
   const { workspace } = useApp();
   const found = useQueries({
     queries: (cut ? lines : []).map(line => ({
-      queryKey: ["line", workspace.id, channel, line.key, range.from, range.to],
+      queryKey: ["line", workspace.id, line.channel ?? channel, line.key, range.from, range.to, how],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
-        msg.averaged(workspace.id, channel, line, range, signal),
+        msg.averaged(workspace.id, line.channel ?? channel, line, range, signal, how),
       staleTime: Infinity,
       gcTime: 60_000,
       retry: false,
@@ -84,6 +173,37 @@ export function useFull(channel: string, lines: msg.Line[], range: msg.Range, cu
   });
   const full = new Map(found.flatMap(q => (q.data?.points.length ? [[q.data.key, q.data] as const] : [])));
   return lines.map(l => full.get(l.key) ?? l);
+}
+
+/** One number for each line, of all that was sent in that time and not only of what was loaded. */
+export function useTotals(lines: msg.Line[], range: msg.Range, cut: boolean, of?: msg.Aggregation) {
+  const { workspace } = useApp();
+  // On and off can't be added up by the reader.
+  const asked = of && cut ? lines.filter(l => l.channel && !l.onoff) : [];
+  const found = useQueries({
+    queries: asked.map(line => ({
+      queryKey: ["total", workspace.id, line.channel, line.key, range.from, range.to, of],
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const parts = await Promise.all(
+          askedFor(of as msg.Aggregation).map(part =>
+            msg.averaged(workspace.id, line.channel ?? "", line, range, signal, { of: part }),
+          ),
+        );
+        return {
+          key: line.key,
+          total: wholeOf(
+            of as msg.Aggregation,
+            parts.map(p => p.points),
+          ),
+        };
+      },
+      staleTime: Number.POSITIVE_INFINITY,
+      gcTime: 60_000,
+      retry: false,
+    })),
+  });
+  const known = new Map(found.flatMap(q => (q.data ? [[q.data.key, q.data.total] as const] : [])));
+  return (line: msg.Line) => (of ? (known.get(line.key) ?? total(of, line.points)) : undefined);
 }
 
 const isId = (text: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(text);

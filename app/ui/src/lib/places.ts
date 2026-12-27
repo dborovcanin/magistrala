@@ -30,6 +30,34 @@ function place(latitude: unknown, longitude: unknown): Place | undefined {
   return Math.abs(a) <= 90 && Math.abs(b) <= 180 ? { latitude: a, longitude: b } : undefined;
 }
 
+/** The outline of a place: a field, a building. */
+export type Area =
+  | { type: "polygon"; coordinates: [number, number][] }
+  | { type: "circle"; center: [number, number]; radius: number }
+  | { type: "rectangle"; bounds: [[number, number], [number, number]] };
+
+/** The corners in a list of pairs, those that are places. */
+const corners = (all: unknown): [number, number][] =>
+  (Array.isArray(all) ? all : []).flatMap((pair): [number, number][] => {
+    const at = Array.isArray(pair) ? place(pair[0], pair[1]) : undefined;
+    return at ? [[at.latitude, at.longitude]] : [];
+  });
+
+/** The area in the extra data, as `perimeter`: that is where Magistrala always had it. */
+export function areaOf(metadata: unknown): Area | undefined {
+  const kept = object(dataOf(metadata).perimeter);
+  const { type, coordinates, center, radius, bounds } = kept.value ? object(kept.value) : kept;
+  const edge = corners(coordinates);
+  if (type === "polygon") return edge.length > 2 ? { type, coordinates: edge } : undefined;
+  const [middle] = corners([center]);
+  if (type === "circle") {
+    const far = Number(radius);
+    return middle && far > 0 ? { type, center: middle, radius: far } : undefined;
+  }
+  const [a, b] = corners(bounds);
+  return type === "rectangle" && a && b ? { type, bounds: [a, b] } : undefined;
+}
+
 export function placeOf(metadata: unknown): Place | undefined {
   const at = object(dataOf(metadata).location);
   const one = (names: string[]) => names.map(n => at[n]).find(v => v !== undefined);
@@ -51,15 +79,56 @@ export function readPlace(text: string): Place | undefined {
 /** To a tenth of a metre. */
 export const writtenPlace = (p: Place) => [p.latitude, p.longitude].map(v => Number(v.toFixed(6))).join(", ");
 
+interface Said {
+  device: string;
+  name: string;
+  points: [at: number, value: number][];
+}
+
+/** Which half of a place a measurement is, if it is one. */
+export function halfOf(name: string): keyof Place | undefined {
+  const word = name.toLowerCase();
+  return LATITUDE.includes(word) ? "latitude" : LONGITUDE.includes(word) ? "longitude" : undefined;
+}
+
+/** Both halves of a place are sent together, or almost. */
+const TOGETHER = 5000;
+
+/** Where each that says so has been, the oldest first. */
+export function routes(lines: Said[]): Map<string, { at: number; place: Place }[]> {
+  const said = new Map<string, { at: number; half: keyof Place; value: number }[]>();
+  for (const { device, name, points } of lines) {
+    const half = halfOf(name);
+    if (!half) continue;
+    const all = said.get(device) ?? [];
+    for (const [at, value] of points) all.push({ at, half, value });
+    said.set(device, all);
+  }
+  const found = new Map<string, { at: number; place: Place }[]>();
+  for (const [device, all] of said) {
+    const way: { at: number; place: Place }[] = [];
+    const last: Partial<Record<keyof Place, { at: number; value: number }>> = {};
+    for (const { at, half, value } of all.sort((a, b) => a.at - b.at)) {
+      last[half] = { at, value };
+      const { latitude, longitude } = last;
+      if (!latitude || !longitude || Math.abs(latitude.at - longitude.at) > TOGETHER) continue;
+      const here = place(latitude.value, longitude.value);
+      // Each half is used once.
+      last.latitude = undefined;
+      last.longitude = undefined;
+      if (here) way.push({ at, place: here });
+    }
+    if (way.length) found.set(device, way);
+  }
+  return found;
+}
+
 /** Where those are that say so themselves, by the device: a truck, a tram. */
-export function moving(
-  lines: { device: string; name: string; points: [at: number, value: number][] }[],
-): Map<string, Place> {
+export function moving(lines: Said[]): Map<string, Place> {
   const said = new Map<string, { latitude?: number; longitude?: number }>();
   for (const { device, name, points } of lines) {
     const value = points.at(-1)?.[1];
-    const word = name.toLowerCase();
-    const field = LATITUDE.includes(word) ? "latitude" : LONGITUDE.includes(word) ? "longitude" : undefined;
+    const field = halfOf(name);
     if (field && value !== undefined) said.set(device, { ...said.get(device), [field]: value });
   }
   const found = new Map<string, Place>();

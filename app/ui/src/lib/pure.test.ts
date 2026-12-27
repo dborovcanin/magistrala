@@ -6,7 +6,7 @@ import { written } from "../api/atom";
 import { query } from "../api/client";
 import { type Box, narrowed, room, settle } from "./grid";
 import { slotsIn, valuesIn } from "./template";
-import { layoutWith, placed, roundUp, type Widget, widgetsOf } from "./widgets";
+import { beginsOf, layoutWith, placed, roundUp, sourcesOf, type Widget, widgetsOf } from "./widgets";
 
 it("writes a query without what is not given", () => {
   expect(query({ a: 1, b: undefined, c: ["x", "y"], d: "" })).toBe("?a=1&c=x&c=y");
@@ -26,18 +26,18 @@ it("finds what a template asks for, once each", () => {
 
 it("reads a layout, and passes over what it doesn't know", () => {
   const line = { type: "line", channel: "telemetry" } as const;
-  expect(widgetsOf(JSON.stringify({ widgets: [line, { type: "pie" }, null] }))).toEqual([line]);
+  expect(widgetsOf(JSON.stringify({ widgets: [line, { type: "radar" }, null] }))).toEqual([line]);
   expect(widgetsOf({ widgets: [line] })).toEqual([line]);
   expect(widgetsOf("{")).toEqual([]);
   expect(widgetsOf(null)).toEqual([]);
 });
 
 it("keeps what other programs have in a layout", () => {
-  const pie = { type: "pie", channel: "a" };
+  const theirs = { type: "radar", channel: "a" };
   const line: Widget = { type: "line", channel: "telemetry" };
-  expect(layoutWith(JSON.stringify({ theirs: 1, widgets: [pie, line] }), [])).toEqual({
+  expect(layoutWith(JSON.stringify({ theirs: 1, widgets: [theirs, line] }), [])).toEqual({
     theirs: 1,
-    widgets: [pie],
+    widgets: [theirs],
   });
   expect(layoutWith("{", [line])).toEqual({ widgets: [line] });
 });
@@ -114,4 +114,21 @@ it("writes JSON as text, and leaves the rest", () => {
 
 it("ends a scale at a round number", () => {
   expect([3.2, 72, 100, 0.03, 0, 1200].map(roundUp)).toEqual([5, 100, 100, 0.05, 1, 2000]);
+});
+
+it("knows where the messages of a chart come from", () => {
+  const more = [{ channel: "b" }];
+  const from = (w: Partial<Widget>) => sourcesOf({ type: "line", channel: "a", ...w }).map(s => s.channel);
+  expect(from({ more })).toEqual(["a", "b"]);
+  // One number is of one thing.
+  expect(from({ type: "value", more })).toEqual(["a"]);
+  expect(from({ type: "count" })).toEqual([]);
+  expect(from({ type: "map", channel: "", group: "g" })).toEqual([]);
+  expect(from({ type: "map", group: "g" })).toEqual(["a"]);
+});
+
+it("reads what a dashboard begins with, where it can be used", () => {
+  expect(beginsOf('{"span": "7d", "follow": 30000}')).toEqual({ span: "7d", follow: 30_000 });
+  expect(beginsOf({ span: "toString", follow: 5 })).toEqual({ span: undefined, follow: undefined });
+  expect(beginsOf(null)).toEqual({ span: undefined, follow: undefined });
 });

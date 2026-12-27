@@ -151,6 +151,16 @@ model = "Channel"
 roles = ["member", "admin", "operator", "viewer"]
 fields = ["name", "route", "description", "enabled", "tags", "metadata"]
 
+# What devices sent to a channel that is chosen there. The messages themselves
+# come from Magistrala's readers.
+[[screen]]
+id = "messages"
+title = "Messages"
+kind = "list"
+model = "Channel"
+roles = ["member", "admin", "operator", "viewer"]
+fields = ["name"]
+
 [[screen]]
 id = "groups"
 title = "Groups"

@@ -41,6 +41,7 @@ From the person: Magistrala's UI. People work in it all day: operators run a fle
 | Channel           | `/channel/<id>`                  | everyone        | `channel`                  |
 | New channel       | `/new-channel`                   | admin, operator | `new-channel`              |
 | Edit channel      | `/edit-channel/<id>`             | everyone        | `edit-channel`             |
+| Messages          | `/messages`                      | everyone        | `messages`                 |
 | Groups            | `/groups`                        | everyone        | `groups`                   |
 | Group             | `/group/<id>`                    | everyone        | `group`                    |
 | New group         | `/new-group`                     | admin, operator | `new-group`                |

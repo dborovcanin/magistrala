@@ -12,6 +12,7 @@ import {
   House,
   LayoutDashboard,
   LogOut,
+  MessageSquareText,
   Moon,
   PanelLeft,
   Radio,
@@ -55,6 +56,7 @@ const MENU: { name?: string; places: Place[]; under?: Place[] }[] = [
     places: [
       { path: "/groups", name: "Groups", icon: Boxes, at: /group/ },
       { path: "/channels", name: "Channels", icon: Radio, at: /channel/ },
+      { path: "/messages", name: "Messages", icon: MessageSquareText, at: /^messages$/ },
     ],
     under: [
       { path: "/devices", name: "Devices", icon: Cpu, at: /device(?!-type)|gateway-link/ },

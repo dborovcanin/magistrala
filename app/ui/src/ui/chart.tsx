@@ -1,9 +1,10 @@
 // Copyright (c) Abstract Machines
 // SPDX-License-Identifier: Apache-2.0
 
-// A line chart over time: one measurement, a line for each device.
+// A chart over time: one measurement, a line for each device, or bars.
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import type { Point, Range } from "../api/messages";
@@ -27,11 +28,20 @@ export const figure = (value: number) =>
 /** What a point says, of a measurement that is a number or that is on or off. */
 export const said = (value: number, onoff?: boolean) => (onoff ? (value ? "On" : "Off") : figure(value));
 
-/** All lines on one row of times, as the chart wants them. */
-function aligned(lines: ChartLine[]): uPlot.AlignedData {
+/** How much of its time the bars of one part take. The rest is empty, before the next. */
+const FILLED = 0.8;
+
+/**
+ * All lines on one row of times, as the chart wants them. Bars of one part of
+ * the time, so many seconds long, stand beside each other in it.
+ */
+function aligned(lines: ChartLine[], bars?: number): uPlot.AlignedData {
   if (!lines.length) return [[]];
+  const aside = (i: number) => (bars ? bars * ((1 - FILLED) / 2 + (FILLED * (i + 0.5)) / lines.length) : 0);
   return uPlot.join(
-    lines.map(l => [l.points.map(p => p[0] / 1000), l.points.map(p => p[1])] as uPlot.AlignedData),
+    lines.map(
+      (l, i) => [l.points.map(p => p[0] / 1000 + aside(i)), l.points.map(p => p[1])] as uPlot.AlignedData,
+    ),
   );
 }
 
@@ -46,6 +56,7 @@ export function Chart({
   unit,
   onoff,
   filled,
+  bars,
   lines,
   range,
   height,
@@ -57,6 +68,8 @@ export function Chart({
   onoff?: boolean;
   /** Down to zero, below each line. */
   filled?: boolean;
+  /** Bars, each for so many seconds. */
+  bars?: number;
   lines: ChartLine[];
   range: Range;
   /** Without it, all there is around it. */
@@ -67,13 +80,15 @@ export function Chart({
   const box = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<Tip>();
   const [theme, setTheme] = useState(0);
-  const data = useMemo(() => aligned(lines), [lines]);
+  const data = useMemo(() => aligned(lines, bars), [lines, bars]);
   const current = useRef({ lines, data });
   current.current = { lines, data };
+  const fromZero = filled || Boolean(bars);
   const shape = lines.map(l => `${l.key}#${l.place}`).join("|");
 
+  // At once: the browser doesn't wait for it when it prints.
   useEffect(() => {
-    const seen = new MutationObserver(() => setTheme(t => t + 1));
+    const seen = new MutationObserver(() => flushSync(() => setTheme(t => t + 1)));
     seen.observe(document.documentElement, { attributeFilter: ["data-theme"] });
     return () => seen.disconnect();
   }, []);
@@ -104,12 +119,12 @@ export function Chart({
       {
         ...size(),
         legend: { show: false },
-        cursor: { y: false, points: { size: 9, width: 2 }, drag: { x: false, y: false } },
+        cursor: { y: false, points: { show: !bars, size: 9, width: 2 }, drag: { x: false, y: false } },
         scales: {
           x: { range: () => [range.from / 1000, range.to / 1000] },
           ...(onoff
             ? { y: { range: () => [-0.1, 1.1] } }
-            : filled && {
+            : fromZero && {
                 // What is filled is compared by its height, so the scale has zero in it.
                 y: {
                   range: (_, min, max) =>
@@ -129,7 +144,7 @@ export function Chart({
         ],
         series: [
           {},
-          ...current.current.lines.map(l => {
+          ...current.current.lines.map((l, _, all) => {
             const stroke = ink(`--line-${(l.place % MOST_LINES) + 1}`);
             return {
               stroke,
@@ -141,9 +156,14 @@ export function Chart({
               spanGaps: true,
               // It stays as it is until it says otherwise.
               ...(onoff && { paths: uPlot.paths.stepped?.({ align: 1 }) }),
+              ...(bars && {
+                fill: stroke,
+                width: 0,
+                paths: uPlot.paths.bars?.({ size: [(FILLED / all.length) * 0.92, 48], radius: 0.12 }),
+              }),
               // One point alone makes no line.
               points: {
-                show: (_, i) => (current.current.lines[i - 1]?.points.length ?? 0) < 3,
+                show: (_, i) => !bars && (current.current.lines[i - 1]?.points.length ?? 0) < 3,
                 size: 8,
                 fill: stroke,
               },
@@ -156,14 +176,18 @@ export function Chart({
               const i = u.cursor.idx;
               if (i === null || i === undefined || (u.cursor.left ?? -1) < 0) return setTip(undefined);
               const { lines, data } = current.current;
-              const rows = lines.flatMap((line, n) => {
-                const value = near(data[n + 1] as (number | null)[], i);
-                return value === null ? [] : { line, value };
-              });
               const time = data[0]?.[i];
-              if (time === undefined || !rows.length) return setTip(undefined);
+              if (time === undefined) return setTip(undefined);
+              const at = bars ? Math.floor(time / bars) * bars : time;
+              const rows = lines.flatMap((line, n) => {
+                const value = bars
+                  ? line.points.find(p => Math.floor(p[0] / 1000 / bars) * bars === at)?.[1]
+                  : near(data[n + 1] as (number | null)[], i);
+                return value === null || value === undefined ? [] : { line, value };
+              });
+              if (!rows.length) return setTip(undefined);
               rows.sort((a, b) => b.value - a.value);
-              setTip({ left: u.valToPos(time, "x") + u.bbox.left / devicePixelRatio, at: time * 1000, rows });
+              setTip({ left: u.valToPos(time, "x") + u.bbox.left / devicePixelRatio, at: at * 1000, rows });
             },
           ],
         },
@@ -179,7 +203,7 @@ export function Chart({
       plot.destroy();
       made.current = undefined;
     };
-  }, [shape, range.from, range.to, height, theme, onoff, filled]);
+  }, [shape, range.from, range.to, height, theme, onoff, filled, bars]);
 
   const made = useRef<uPlot>(undefined);
   useEffect(() => made.current?.setData(data), [data]);
@@ -204,7 +228,10 @@ export function Chart({
           className="tip"
           style={right ? { right: `calc(100% - ${tip.left - 12}px)` } : { left: tip.left + 12 }}
         >
-          <div className="soft">{new Date(tip.at).toLocaleString()}</div>
+          <div className="soft">
+            {bars && "From "}
+            {new Date(tip.at).toLocaleString()}
+          </div>
           {tip.rows.map(({ line, value }) => (
             <div key={line.key} className="key">
               <i style={{ background: colour(line.place) }} />

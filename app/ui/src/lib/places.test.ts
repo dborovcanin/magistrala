@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { expect, it } from "vitest";
-import { moving, placeOf, readPlace, withPlace, writtenPlace } from "./places";
+import { areaOf, moving, placeOf, readPlace, routes, withPlace, writtenPlace } from "./places";
 
 const split = { latitude: 43.5081, longitude: 16.4402 };
 
@@ -35,6 +35,58 @@ it("reads what maps give to copy", () => {
   for (const wrong of ["", "43.5", "Split", "91, 0", "0, 181", "1, 2, 3"])
     expect(readPlace(wrong)).toBeUndefined();
   expect(writtenPlace({ latitude: 43.50810004, longitude: 16.4402 })).toBe("43.5081, 16.4402");
+});
+
+it("reads an area, as it is kept now and as it was", () => {
+  const coordinates: [number, number][] = [
+    [43, 16],
+    [43, 17],
+    [44, 17],
+  ];
+  const field = { type: "polygon", coordinates } as const;
+  expect(areaOf({ perimeter: field })).toEqual(field);
+  expect(areaOf(JSON.stringify({ perimeter: { value: field } }))).toEqual(field);
+  expect(areaOf({ perimeter: { type: "circle", center: [43, 16], radius: 50 } })).toEqual({
+    type: "circle",
+    center: [43, 16],
+    radius: 50,
+  });
+  expect(areaOf({ perimeter: { type: "polygon", coordinates: coordinates.slice(1) } })).toBeUndefined();
+  expect(areaOf({ perimeter: { type: "circle", center: [95, 0], radius: 5 } })).toBeUndefined();
+  expect(areaOf(null)).toBeUndefined();
+});
+
+it("puts a way together from halves that were sent at one time", () => {
+  const way = routes([
+    {
+      device: "tram",
+      name: "lat",
+      points: [
+        [20_000, 44],
+        [0, 43],
+      ],
+    },
+    {
+      device: "tram",
+      name: "lng",
+      points: [
+        [0, 16],
+        [21_000, 17],
+        [90_000, 18],
+      ],
+    },
+    { device: "tram", name: "speed", points: [[0, 12]] },
+    { device: "half", name: "lat", points: [[0, 1]] },
+  ]);
+  expect([...way]).toEqual([
+    [
+      "tram",
+      [
+        { at: 0, place: { latitude: 43, longitude: 16 } },
+        { at: 21_000, place: { latitude: 44, longitude: 17 } },
+      ],
+    ],
+  ]);
 });
 
 it("follows those that say where they are", () => {

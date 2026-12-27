@@ -7,7 +7,7 @@ import * as L from "leaflet";
 import { Maximize, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import "leaflet/dist/leaflet.css";
-import type { Place } from "../lib/places";
+import type { Area, Place } from "../lib/places";
 import { Button } from "./kit";
 
 // Another server of map pictures has to be allowed in nginx.conf, too.
@@ -27,15 +27,42 @@ export interface Pin {
   part?: number;
 }
 
+/** The way that something went, or an outline. */
+export interface Drawn {
+  key: string;
+  name: string;
+  way?: Place[];
+  area?: Area;
+  colour: string;
+}
+
+function layerOf({ way, area, colour }: Drawn): L.Path | undefined {
+  const edge: L.PathOptions = { color: colour, weight: 3 };
+  if (way)
+    return L.polyline(
+      way.map(p => L.latLng(p.latitude, p.longitude)),
+      { ...edge, fill: false },
+    );
+  const inside: L.PathOptions = { ...edge, weight: 2, fillOpacity: 0.12 };
+  if (area?.type === "polygon") return L.polygon(area.coordinates, inside);
+  if (area?.type === "circle") return L.circle(area.center, { ...inside, radius: area.radius });
+  if (area?.type === "rectangle") return L.rectangle(area.bounds, inside);
+}
+
+const NOTHING: Drawn[] = [];
+
 export default function MapView({
   label,
   pins,
+  drawn = NOTHING,
   scale,
   about,
   onPick,
 }: {
   label: string;
   pins: Pin[];
+  /** Below the points. */
+  drawn?: Drawn[];
   /** What the lightest and the darkest stand for. */
   scale?: [least: string, most: string];
   /** What there is to say of the one that is chosen. */
@@ -51,6 +78,7 @@ export default function MapView({
   const [words, setWords] = useState<string[]>([]);
   const current = useRef({ pins, onPick });
   current.current = { pins, onPick };
+  const below = useRef<L.FeatureGroup>(undefined);
   /** Whether somebody looks at a part that they chose. */
   const moved = useRef(false);
 
@@ -70,10 +98,10 @@ export default function MapView({
   };
 
   const fit = () => {
-    const all = current.current.pins.map(p => L.latLng(p.at.latitude, p.at.longitude));
+    const all = L.latLngBounds(current.current.pins.map(p => L.latLng(p.at.latitude, p.at.longitude)));
+    if (below.current?.getLayers().length) all.extend(below.current.getBounds());
     moved.current = false;
-    if (all.length)
-      map.current?.fitBounds(L.latLngBounds(all), { padding: [36, 36], maxZoom: 15, animate: false });
+    if (all.isValid()) map.current?.fitBounds(all, { padding: [36, 36], maxZoom: 15, animate: false });
   };
 
   useEffect(() => {
@@ -152,7 +180,20 @@ export default function MapView({
     if (pins.length) arrange.current();
   }, [pins]);
 
-  const who = pins.map(p => p.key).join();
+  useEffect(() => {
+    const it = map.current;
+    if (!it) return;
+    const group = L.featureGroup();
+    for (const d of drawn) layerOf(d)?.bindTooltip(d.name, { sticky: true }).addTo(group);
+    below.current = group.addTo(it);
+    // A way grows, and comes in full only after its newest part.
+    if (drawn.length && !moved.current) fit();
+    return () => {
+      group.remove();
+    };
+  }, [drawn]);
+
+  const who = [...pins, ...drawn].map(p => p.key).join();
   useEffect(() => {
     if (who && !(current.current.onPick && moved.current)) fit();
   }, [who]);
@@ -161,7 +202,7 @@ export default function MapView({
   return (
     <div className={onPick ? "map picks" : "map"}>
       <section ref={box} aria-label={label} />
-      {pins.length > 0 && (
+      {who && (
         <Button small icon aria-label="Show all of it" title="Show all of it" onClick={fit}>
           <Maximize size={14} />
         </Button>

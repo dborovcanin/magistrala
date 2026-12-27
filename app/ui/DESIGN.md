@@ -61,6 +61,8 @@ All are in `src/ui`, but for the menu and the bar, in `src/shell.tsx`.
   was tried.
 - **Dialog**: for one short thing that doesn't need a page. The first field has
   the focus. It stays open, with what was typed, when something goes wrong.
+- **Messages**: a chart, a table, or JSON with the fields one chooses. A way to
+  look, with its filters, can be given a name, and is then there for everybody.
 - **Part**: the records that belong to the one on the page, added to and taken
   from in place.
 - **State**: a shield in colour and a soft word. **Badge**: tags and kinds, a

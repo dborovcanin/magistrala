@@ -8,6 +8,7 @@ import * as atom from "../api/atom";
 import { explain } from "../api/client";
 import { To, useApp, useChanged, useGo, useMay, useParts, useRecord } from "../lib/app";
 import { type Watch, writeEach } from "../lib/batch";
+import { looksOf, withLooks } from "../lib/looks";
 import { Bulk } from "../ui/bulk";
 import { common, type FormField, RecordForm } from "../ui/form";
 import {
@@ -27,7 +28,7 @@ import {
 import { type Column, RecordList, useStates } from "../ui/list";
 import { Part } from "../ui/parts";
 import { type Option, Picker } from "../ui/picker";
-import { Readings } from "../ui/readings";
+import { Readings, useLooks } from "../ui/readings";
 import { Loaded, Screen } from "../ui/screen";
 import { ShareButton } from "../ui/share";
 import { Extra } from "./devices";
@@ -158,6 +159,7 @@ export function Channel() {
   const changed = useChanged();
   const channel = useRecord("Channel", id);
   const { may, ready } = useMay("Channel", id);
+  const looks = useLooks(channel.data);
   const [asks, setAsks] = useState<"delete" | "disable">();
   const enable = async (enabled: boolean) => {
     await atom.update(workspace.id, "Channel", id, { enabled });
@@ -226,6 +228,7 @@ export function Channel() {
                   key={id}
                   channels={[{ id, name: c.name ?? "channel" }]}
                   publish={may("publish") && Boolean(c.enabled)}
+                  looks={looks}
                 />
               ) : (
                 <Card title="Messages">
@@ -303,7 +306,7 @@ export function Channel() {
                       </dd>
                     </>
                   )}
-                  <Extra value={c.metadata} />
+                  <Extra value={withLooks(c.metadata, [])} />
                   <Times of={c} />
                 </dl>
               </Card>
@@ -450,11 +453,13 @@ export function EditChannel() {
                   hint: "When off, nothing can be sent to it or received from it.",
                 },
               ]}
-              from={c}
+              from={{ ...c, metadata: withLooks(c.metadata, []) }}
               send="Save"
               action="update"
               back={`/channel/${id}`}
               onSend={async values => {
+                // The views of its messages are kept there too.
+                if ("metadata" in values) values.metadata = withLooks(values.metadata, looksOf(c.metadata));
                 await atom.update(workspace.id, "Channel", id, values);
                 await changed();
                 go(`/channel/${id}`);

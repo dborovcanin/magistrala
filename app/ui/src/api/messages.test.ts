@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { averaged, csv, lines, type Message, measurement, shown, step } from "./messages";
+import { averaged, every, lines, type Message, measurement, shown, step } from "./messages";
 
 const message = (m: Partial<Message>): Message => ({ publisher: "gw", protocol: "mqtt", time: 0, ...m });
 
@@ -74,17 +74,33 @@ describe("step", () => {
   });
 });
 
-describe("csv", () => {
-  it("quotes what would break a row, and keeps numbers", () => {
-    expect(
-      csv([
-        ["a", 'say "x", y'],
-        [1.5, -2],
-      ]),
-    ).toBe('a,"say ""x"", y"\r\n1.5,-2');
+describe("every", () => {
+  const at = (ms: number, name = "t") => message({ device_id: "a", name, value: 1, time: ms * 1e6 });
+  /** A reader that has these, newest first. */
+  const reader = (all: Message[]) =>
+    vi.fn(async (q: { from: number; to: number; limit: number; offset: number }) => ({
+      messages: all
+        .filter(m => m.time >= q.from * 1e6 && m.time < q.to * 1e6)
+        .slice(q.offset, q.offset + q.limit),
+    }));
+  const range = { from: 0, to: 10_000 };
+
+  it("reads page after page by time, and has each once", async () => {
+    const all = Array.from({ length: 2500 }, (_, i) => at(9999 - i));
+    const ask = reader(all);
+    expect(await every(ask, range, 1e6)).toEqual(all);
+    expect(ask).toHaveBeenCalledTimes(3);
+    expect(ask.mock.calls.every(([q]) => q.offset === 0)).toBe(true);
   });
-  it("lets no text become a formula", () => {
-    expect(csv([["=1+1", "@x", "-3"]])).toBe("'=1+1,'@x,'-3");
+  it("goes on where more than a page was sent at one time", async () => {
+    const all = Array.from({ length: 2300 }, (_, i) => at(5000, `t${i}`));
+    expect((await every(reader(all), range, 1e6)).length).toBe(2300);
+  });
+  it("stops at the most that is wanted", async () => {
+    const all = Array.from({ length: 5000 }, (_, i) => at(9999 - i));
+    const ask = reader(all);
+    expect((await every(ask, range, 1500)).length).toBe(1500);
+    expect(ask).toHaveBeenCalledTimes(2);
   });
 });
 

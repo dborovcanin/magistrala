@@ -29,6 +29,7 @@ import { Closed, Guard, Waiting } from "./ui/screen";
 const home = () => import("./screens/home");
 const devices = () => import("./screens/devices");
 const channels = () => import("./screens/channels");
+const messages = () => import("./screens/messages");
 const groups = () => import("./screens/groups");
 const types = () => import("./screens/types");
 const links = () => import("./screens/links");
@@ -67,6 +68,7 @@ const SCREENS: [path: string, need: Need, screen: ComponentType][] = [
   ["/channel/:id", "member", from(channels, "Channel")],
   ["/new-channel", "operator", from(channels, "NewChannel")],
   ["/edit-channel/:id", "member", from(channels, "EditChannel")],
+  ["/messages", "member", from(messages, "Messages")],
   ["/groups", "member", from(groups, "Groups")],
   ["/group/:id", "member", from(groups, "Group")],
   ["/new-group", "operator", from(groups, "NewGroup")],

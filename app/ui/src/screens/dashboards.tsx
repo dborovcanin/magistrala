@@ -2,15 +2,39 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQueryClient } from "@tanstack/react-query";
-import { CirclePlus, Ellipsis, Expand, Pencil, RefreshCw, SquarePen, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  CirclePlus,
+  CopyPlus,
+  Download,
+  Ellipsis,
+  Expand,
+  FileUp,
+  Pencil,
+  Printer,
+  RefreshCw,
+  SquarePen,
+  Trash2,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import * as atom from "../api/atom";
-import { ApiError } from "../api/client";
+import { ApiError, explain } from "../api/client";
+import type { Range } from "../api/messages";
 import { To, useApp, useChanged, useGo, useMay, useRecord } from "../lib/app";
+import { download } from "../lib/csv";
+import { readFile, written } from "../lib/dashfile";
 import { room } from "../lib/grid";
-import { LIVE, SPAN_OPTIONS, type Span } from "../lib/messages";
-import { layoutWith, placed, SIZES, type Widget, widgetsOf } from "../lib/widgets";
+import { rangeOf, SPAN_OPTIONS, type Span } from "../lib/messages";
+import {
+  type Begins,
+  beginsOf,
+  layoutWith,
+  placed,
+  SIZES,
+  sourcesOf,
+  type Widget,
+  widgetsOf,
+} from "../lib/widgets";
 import { Canvas } from "../ui/canvas";
 import { common, type FormField, RecordForm } from "../ui/form";
 import {
@@ -29,16 +53,20 @@ import {
 } from "../ui/kit";
 import { type Column, RecordList } from "../ui/list";
 import { DashboardLink } from "../ui/preview";
+import { OwnRange } from "../ui/range";
 import { Loaded, Screen } from "../ui/screen";
 import { ShareButton } from "../ui/share";
-import { titleOf, useNamed, WidgetDialog, WidgetView } from "../ui/widgets";
+import { WidgetDialog } from "../ui/widget-form";
+import { titleOf, useNamed, WidgetView } from "../ui/widgets";
 
 type Row = atom.Row<"Dashboard">;
 
+/** Whoever made it: “You”, or in a sentence “you”. */
 function useOwner() {
   const { me } = useApp();
-  return (d: Row) => (d.owner === me ? "You" : String(d["owner.name"] ?? "Somebody else"));
+  return (d: Row) => (d.owner === me ? "you" : String(d["owner.name"] ?? "somebody else"));
 }
+const alone = (who: string) => (who === "you" ? "You" : who === "somebody else" ? "Somebody else" : who);
 
 const Shared = ({ of }: { of?: boolean | null }) => <Badge>{of ? "Whole workspace" : "Private"}</Badge>;
 
@@ -49,7 +77,7 @@ export function Dashboards() {
   const [leaves, setLeaves] = useState<Row>();
   const columns: Column<Row>[] = [
     { field: "name", title: "Name", sort: true, show: d => d.name },
-    { field: "owner", title: "Made by", show: owner },
+    { field: "owner", title: "Made by", show: d => alone(owner(d)) },
     { field: "shared", title: "Open to", extra: true, show: d => <Shared of={d.shared} /> },
     {
       field: "description",
@@ -70,9 +98,12 @@ export function Dashboards() {
       id="dashboards"
       title="Dashboards"
       actions={
-        <To className={buttonClass({ look: "main" })} to="/new-dashboard" data-action="create">
-          <CirclePlus size={16} /> New dashboard
-        </To>
+        <>
+          <FromFile />
+          <To className={buttonClass({ look: "main" })} to="/new-dashboard" data-action="create">
+            <CirclePlus size={16} /> New dashboard
+          </To>
+        </>
       }
     >
       <RecordList
@@ -98,7 +129,7 @@ export function Dashboards() {
             <DashboardLink of={d} />
             <footer>
               {/* An owner may do all of it. What others may is on its page. */}
-              {d.owner === me ? (
+              {d.owner === me && (
                 <>
                   <Button
                     look="quiet"
@@ -120,11 +151,10 @@ export function Dashboards() {
                     <SquarePen size={16} />
                   </To>
                 </>
-              ) : (
-                <span className="soft cut" data-field="owner">
-                  By {owner(d)}
-                </span>
               )}
+              <span className="soft cut" data-field="owner">
+                By {owner(d)}
+              </span>
               <span className="grow" />
               <span data-field="shared">
                 <Shared of={d.shared} />
@@ -140,6 +170,60 @@ export function Dashboards() {
       />
       {leaves && <Delete dashboard={leaves} onClose={() => setLeaves(undefined)} />}
     </Screen>
+  );
+}
+
+/** Makes a new dashboard with these charts, and opens it to change it. */
+function useMake() {
+  const { workspace, me } = useApp();
+  const go = useGo();
+  const changed = useChanged();
+  return async (
+    about: { name: string; description?: string | null; tags?: string | null },
+    layout: object,
+  ) => {
+    const { id } = await atom.create(workspace.id, "Dashboard", { ...about, owner: me, layout });
+    await changed();
+    go(`/dashboard/${id}?edit=1`);
+  };
+}
+
+/** Makes one of a file that was saved here, or in the UI before this one. */
+function FromFile() {
+  const make = useMake();
+  const say = useToast();
+  const pick = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const read = async (file: File) => {
+    setBusy(true);
+    try {
+      const { widgets, left, ...about } = readFile(await file.text());
+      await make(about, { widgets });
+      if (left.length) say(`Without ${left.join(", ")}: there is no such chart here`, true);
+    } catch (e) {
+      say(e instanceof Error ? e.message : "The file can't be read", true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <input
+        ref={pick}
+        type="file"
+        accept=".json,application/json"
+        aria-label="File of a dashboard"
+        hidden
+        onChange={e => {
+          const [file] = e.target.files ?? [];
+          if (file) void read(file);
+          e.target.value = "";
+        }}
+      />
+      <Button busy={busy} onClick={() => pick.current?.click()}>
+        <FileUp size={16} /> From a file
+      </Button>
+    </>
   );
 }
 
@@ -174,6 +258,7 @@ function useKept(d: Row | undefined) {
   // What the draft was made of. Read again it may have somebody else's changes, which are not to be lost.
   const base = useRef<{ layout: unknown; revision?: number }>(undefined);
   const next = useRef<Widget[]>(undefined);
+  const begins = useRef<Begins>(undefined);
   const busy = useRef(false);
   // Once it is read again with all of it in, the draft has done its work.
   useEffect(() => {
@@ -182,8 +267,9 @@ function useKept(d: Row | undefined) {
     setDraft(undefined);
   }, [d, error]);
 
-  const keep = async (widgets: Widget[]) => {
+  const keep = async (widgets: Widget[], to?: Begins) => {
     if (!d) return;
+    begins.current = { ...begins.current, ...to };
     base.current ??= { layout: d.layout, revision: d.revision ?? undefined };
     next.current = widgets;
     setDraft(widgets);
@@ -193,7 +279,7 @@ function useKept(d: Row | undefined) {
     try {
       while (next.current) {
         const { layout, revision }: { layout: unknown; revision?: number } = base.current;
-        const now = layoutWith(layout, next.current);
+        const now = layoutWith(layout, next.current, begins.current);
         next.current = undefined;
         await atom.update(workspace.id, "Dashboard", d.id, { layout: now }, revision);
         base.current = { layout: now, revision: revision && revision + 1 };
@@ -210,12 +296,37 @@ function useKept(d: Row | undefined) {
   const again = () => {
     if (!conflict) return void (draft && keep(draft));
     base.current = undefined;
+    begins.current = undefined;
     setDraft(undefined);
     setError(undefined);
     void client.invalidateQueries({ predicate: q => q.queryKey.includes("Dashboard") });
   };
   const problem = <Problem error={error} again={again} act={conflict ? "Load it again" : undefined} />;
   return { widgets: draft ?? widgetsOf(d?.layout), keep, problem };
+}
+
+const FOLLOW: [number, string][] = [
+  [0, "Don't follow"],
+  [10_000, "Follow every 10 s"],
+  [60_000, "Follow every minute"],
+  [300_000, "Follow every 5 min"],
+  [1_800_000, "Follow every 30 min"],
+];
+
+/** As wide as a page on its side has room for, in the points of a screen. */
+const PAPER = 1040;
+
+/** Prints the charts as they stand, in light colours, and no larger than the paper is. */
+async function printCanvas(canvas: HTMLElement | null) {
+  if (!canvas) return;
+  const root = document.documentElement;
+  const width = canvas.clientWidth;
+  root.dataset.theme = "light";
+  root.style.setProperty("--print-width", `${width}px`);
+  root.style.setProperty("--print-zoom", String(Math.min(1, PAPER / width)));
+  // The charts are drawn again in these colours. What was chosen comes back afterwards.
+  await new Promise(done => setTimeout(done, 400));
+  print();
 }
 
 export function Dashboard() {
@@ -225,17 +336,23 @@ export function Dashboard() {
   const dashboard = useRecord("Dashboard", id, ["owner"]);
   const { may, ready } = useMay("Dashboard", id);
   const { widgets, keep, problem } = useKept(dashboard.data);
+  const make = useMake();
+  const say = useToast();
   const channels = useNamed(
     "Channel",
-    widgets.flatMap(w => [w.channel, w.to]),
+    widgets.flatMap(w => [w.to, ...sourcesOf(w).map(s => s.channel)]),
   );
   const devices = useNamed(
     "Device",
-    widgets.map(w => w.device),
+    widgets.flatMap(w => sourcesOf(w).map(s => s.device)),
   );
-  const [span, setSpan] = useState<Span>("24h");
+  const begins = beginsOf(dashboard.data?.layout);
+  const [asked, setAsked] = useState<Begins>({});
+  const [own, setOwn] = useState<Range>();
   const [now, setNow] = useState(Date.now);
-  const [live, setLive] = useState(false);
+  const span = asked.span ?? begins.span ?? "24h";
+  const follow = own ? 0 : (asked.follow ?? begins.follow ?? 0);
+  const range = useMemo(() => own ?? rangeOf(span, now), [own, span, now]);
   const [asks, setAsks] = useState<"delete" | "add" | { edit: number } | { take: number }>();
   const canvas = useRef<HTMLElement>(null);
   const editing = params.has("edit") && may("update");
@@ -244,14 +361,24 @@ export function Dashboard() {
   const at = typeof asks === "object" ? ("edit" in asks ? asks.edit : asks.take) : -1;
   const chosen = widgets[at];
 
+  // What each chart is about. Made here once: while others are dragged past it, it isn't drawn again.
+  const found = widgets.map(w =>
+    sourcesOf(w).map(s => ({ channel: channels.of(s.channel), device: devices.of(s.device) })),
+  );
+
   useEffect(() => {
-    if (!live) return;
-    const timer = setInterval(() => document.visibilityState === "visible" && setNow(Date.now()), LIVE);
+    if (!follow) return;
+    const timer = setInterval(() => document.visibilityState === "visible" && setNow(Date.now()), follow);
     return () => clearInterval(timer);
-  }, [live]);
+  }, [follow]);
 
   /** From here on, each has a place of its own. */
   const settled = () => widgets.map(({ width: _, ...w }, i) => ({ ...w, ...boxes[i] }));
+  /** Whoever arranges it chooses for everybody. Others look as they like. */
+  const begin = (to: Begins) => {
+    setAsked({ ...asked, ...to });
+    if (editing) void keep(settled(), to);
+  };
   const add = (
     <Button look="main" onClick={() => setAsks("add")}>
       <CirclePlus size={16} /> Add chart
@@ -312,36 +439,76 @@ export function Dashboard() {
               {may("manage_access") && (
                 <ShareButton model="Dashboard" id={id} name={d.name ?? "dashboard"} icon />
               )}
-              {may("delete") && (
-                <span data-action="delete">
-                  <Menu
-                    label="More"
-                    look={buttonClass({ look: "quiet", icon: true })}
-                    button={<Ellipsis size={16} />}
+              <span data-action={may("delete") ? "delete" : undefined}>
+                <Menu
+                  label="More"
+                  look={buttonClass({ look: "quiet", icon: true })}
+                  button={<Ellipsis size={16} />}
+                >
+                  <button type="button" onClick={() => void printCanvas(canvas.current)}>
+                    <Printer size={14} /> Print, or save as PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const route = (c: string) => channels.of(c)?.route;
+                      const serial = (s: string) => devices.of(s)?.external_id;
+                      const text = written(d, widgets, route, serial);
+                      download(`${d.name ?? "dashboard"}.json`, text, "application/json");
+                    }}
                   >
+                    <Download size={14} /> Save as a file
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      make(
+                        { name: `${d.name}, copy`, description: d.description, tags: d.tags },
+                        { ...begins, widgets },
+                      ).catch(e => say(explain(e), true))
+                    }
+                  >
+                    <CopyPlus size={14} /> Make a copy
+                  </button>
+                  {may("delete") && (
                     <button type="button" className="danger" onClick={() => setAsks("delete")}>
                       <Trash2 size={14} /> Delete
                     </button>
-                  </Menu>
-                </span>
-              )}
+                  )}
+                </Menu>
+              </span>
             </>
           }
         >
           {d.description && <p data-field="description">{d.description}</p>}
           <div className="row soft">
-            <Choice
+            <Choice<Span | "own">
               label="How far back"
-              value={span}
-              options={SPAN_OPTIONS}
+              value={own ? "own" : span}
+              options={[...SPAN_OPTIONS, ["own", "From…"]]}
               onChange={s => {
-                setSpan(s);
+                if (s === "own") return setOwn(range);
+                setOwn(undefined);
                 setNow(Date.now());
+                begin({ span: s });
               }}
             />
-            <label className="check">
-              <input type="checkbox" checked={live} onChange={e => setLive(e.target.checked)} /> Follow
-            </label>
+            {!own && (
+              <select
+                className="input"
+                style={{ width: "auto" }}
+                aria-label="How often to look for new messages"
+                value={follow}
+                onChange={e => begin({ follow: Number(e.target.value) })}
+              >
+                {FOLLOW.map(([every, text]) => (
+                  <option key={every} value={every}>
+                    {text}
+                  </option>
+                ))}
+              </select>
+            )}
+            {editing && <span>Everybody starts with these.</span>}
             <span className="grow" />
             {d.tags && (
               <span data-field="tags">
@@ -351,13 +518,14 @@ export function Dashboard() {
             <span data-field="shared">
               <Shared of={d.shared} />
             </span>
-            <span data-field="owner">By {owner(d) === "You" ? "you" : owner(d)}</span>
+            <span data-field="owner">By {owner(d)}</span>
             {d.updatedAt && (
               <span data-field="updatedAt">
                 changed <Ago at={d.updatedAt * 1000} />
               </span>
             )}
           </div>
+          {own && <OwnRange of={own} onChange={setOwn} />}
           {problem}
           <div data-field="layout">
             {widgets.length ? (
@@ -401,11 +569,10 @@ export function Dashboard() {
                     return (
                       <WidgetView
                         widget={w}
-                        channel={channels.of(w.channel)}
+                        sources={found[i] ?? []}
                         to={channels.of(w.to)}
-                        device={devices.of(w.device)}
                         still={editing}
-                        span={span}
+                        range={range}
                         now={now}
                       />
                     );

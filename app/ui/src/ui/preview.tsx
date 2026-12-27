@@ -47,6 +47,30 @@ const SHAPES: Record<WidgetKind, { d: string; line: string; width: number; fill?
     { d: "M35 50H65", line: "--on", width: 9 },
     { d: "M65 50 65 50", line: "--surface", width: 6.5 },
   ],
+  columns: [10, 30, 50, 70, 90].map((x, i) => ({
+    d: `M${x} 100 ${x} ${[55, 30, 45, 10, 35][i]}`,
+    line: "--line-1",
+    width: 3,
+  })),
+  pie: [
+    { d: "M50 5A30 45 0 1 1 20 50", line: "--line-1", width: 4 },
+    { d: "M20 50A30 45 0 0 1 50 5", line: "--line-3", width: 4 },
+  ],
+  route: [
+    { d: "M5 85 25 40 50 60 75 20", line: "--line-1", width: 1.6 },
+    { d: "M75 20 75 20", line: "--link", width: 4 },
+  ],
+  slider: [
+    { d: "M10 50H90", line: "--line-strong", width: 1.6 },
+    { d: "M10 50H60", line: "--link", width: 1.6 },
+    { d: "M60 50 60 50", line: "--link", width: 5 },
+  ],
+  count: [{ d: "M25 50H75", line: "--ink", width: 6 }],
+  list: [10, 40, 70, 95].map((y, i) => ({
+    d: `M0 ${y}H${[70, 90, 60, 80][i]}`,
+    line: "--line-strong",
+    width: 1.4,
+  })),
 };
 
 export function Preview({ of }: { of: Widget[] }) {

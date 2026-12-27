@@ -16,7 +16,7 @@ import {
   RadioTower,
   Trash2,
 } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import * as atom from "../api/atom";
 import { To, useApp, useChanged, useGo, useMay, useParts, useRecord, useRecords } from "../lib/app";
@@ -47,6 +47,7 @@ import { Part } from "../ui/parts";
 import { type Option, Picker } from "../ui/picker";
 import { PlaceMap } from "../ui/place";
 import { Readings } from "../ui/readings";
+import { LastHeard, Strangers, useCarriers, useRoster } from "../ui/roster";
 import { Loaded, Screen } from "../ui/screen";
 import { ShareButton } from "../ui/share";
 import { Connect } from "./connect";
@@ -325,6 +326,14 @@ export function Device() {
   );
   const groups = useRecords("GroupDevice", { filters: mine("device"), joins: ["group"] }, is("viewer"));
   const heard = useHeard(device.data, links.data?.items.flatMap(l => l.gateway ?? []) ?? []);
+  const where = heard.map(c => c.id);
+  const gateway = Boolean(device.data?.isGateway);
+  const roster = useRoster(id, where, gateway && is("viewer"));
+  const carriers = useCarriers(
+    device.data?.external_id,
+    where,
+    !gateway && Boolean(links.data?.items.length),
+  );
 
   return (
     <Loaded of={device} and={ready && !publishes.isPending && !listens.isPending && !links.isPending}>
@@ -498,12 +507,19 @@ export function Device() {
                   </dl>
                   {at && <PlaceMap at={at} name={d.name ?? "The device"} />}
                 </Card>
+                {d.isGateway && <Strangers gateway={id} all={roster.data?.strangers ?? []} />}
                 {d.isGateway ? (
                   <Part
                     title="Devices it hears"
                     model="GatewayLink"
                     of={behind}
-                    items={behind.items?.map(l => linked(l, "device"))}
+                    items={behind.items?.map(l =>
+                      linked(
+                        l,
+                        "device",
+                        <LastHeard of={roster.data?.heard} who={l["device.external_id"]} />,
+                      ),
+                    )}
                     none="None yet"
                     add={
                       is("operator")
@@ -527,7 +543,24 @@ export function Device() {
                   <Part
                     title="Heard by"
                     model="GatewayLink"
-                    items={links.data?.items.map(l => linked(l, "gateway", is("operator")))}
+                    items={links.data?.items.map(l =>
+                      linked(
+                        l,
+                        "gateway",
+                        <>
+                          <LastHeard of={carriers.data} who={l.gateway} />
+                          {is("operator") && (
+                            <To
+                              className={buttonClass({ small: true, look: "quiet" })}
+                              to={`/edit-gateway-link/${l.id}`}
+                              title="How the gateway reaches it"
+                            >
+                              Address
+                            </To>
+                          )}
+                        </>,
+                      ),
+                    )}
                     none={is("viewer") ? "It connects by itself." : none}
                     add={
                       is("operator") ? (
@@ -616,21 +649,13 @@ export function Device() {
 }
 
 /** A link's other side. Its item is taken away by the link, not the device. */
-function linked(l: atom.Row<"GatewayLink">, side: "device" | "gateway", edit?: boolean) {
+function linked(l: atom.Row<"GatewayLink">, side: "device" | "gateway", beside: ReactNode) {
   const name = l[`${side}.name`];
   return {
     id: `${l.id}/${l[side]}`,
     name: String(name ?? "A device you can't see"),
     to: name ? `/device/${l[side]}` : undefined,
-    beside: edit && (
-      <To
-        className={buttonClass({ small: true, look: "quiet" })}
-        to={`/edit-gateway-link/${l.id}`}
-        title="How the gateway reaches it"
-      >
-        Address
-      </To>
-    ),
+    beside,
   };
 }
 
@@ -893,6 +918,9 @@ export function AddDevice() {
   const { workspace } = useApp();
   const changed = useChanged();
   const types = useTypeNames();
+  const [params] = useSearchParams();
+  const serial = params.get("serial");
+  const gateway = useRecord("Device", params.get("gateway") ?? undefined);
   const [channel, setChannel] = useState<Option | null>(null);
   const [listens, setListens] = useState(true);
   const [made, setMade] = useState<{ id: string; name: string; key: string; channel?: Option }>();
@@ -913,7 +941,13 @@ export function AddDevice() {
   return (
     <Screen id="add-device" title="Add a device" back={["/devices", "Devices"]} narrow>
       <Card title="About the device">
+        {gateway.data && (
+          <p className="soft" style={{ marginBottom: "1.25rem" }}>
+            {gateway.data.name} sends for it already, and is linked to it once it is added.
+          </p>
+        )}
         <RecordForm
+          from={{ external_id: serial }}
           fields={[
             { ...common.name, placeholder: "Water meter, cellar" },
             {
@@ -957,6 +991,11 @@ export function AddDevice() {
                 if (listens)
                   await atom.setMember(workspace.id, "Channel", channel.id, "subscribers", entity.id);
               }
+              if (gateway.data && !values.isGateway)
+                await atom.create(workspace.id, "GatewayLink", {
+                  device: entity.id,
+                  gateway: gateway.data.id,
+                });
               const { key } = await atom.createKey(entity.id);
               setMade({ id: entity.id, name: String(name), key, channel: channel ?? undefined });
             } catch (error) {
