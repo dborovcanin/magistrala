@@ -89,9 +89,9 @@ type PageMetadata struct {
 	Offset        uint64                 `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
 	Protocol      string                 `protobuf:"bytes,3,opt,name=protocol,proto3" json:"protocol,omitempty"`
 	Name          string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
-	Value         float64                `protobuf:"fixed64,5,opt,name=value,proto3" json:"value,omitempty"`
+	Value         *float64               `protobuf:"fixed64,5,opt,name=value,proto3,oneof" json:"value,omitempty"`
 	Publisher     string                 `protobuf:"bytes,6,opt,name=publisher,proto3" json:"publisher,omitempty"`
-	BoolValue     bool                   `protobuf:"varint,7,opt,name=bool_value,json=boolValue,proto3" json:"bool_value,omitempty"`
+	BoolValue     *bool                  `protobuf:"varint,7,opt,name=bool_value,json=boolValue,proto3,oneof" json:"bool_value,omitempty"`
 	StringValue   string                 `protobuf:"bytes,8,opt,name=string_value,json=stringValue,proto3" json:"string_value,omitempty"`
 	DataValue     string                 `protobuf:"bytes,9,opt,name=data_value,json=dataValue,proto3" json:"data_value,omitempty"`
 	From          float64                `protobuf:"fixed64,10,opt,name=from,proto3" json:"from,omitempty"`
@@ -169,8 +169,8 @@ func (x *PageMetadata) GetName() string {
 }
 
 func (x *PageMetadata) GetValue() float64 {
-	if x != nil {
-		return x.Value
+	if x != nil && x.Value != nil {
+		return *x.Value
 	}
 	return 0
 }
@@ -183,8 +183,8 @@ func (x *PageMetadata) GetPublisher() string {
 }
 
 func (x *PageMetadata) GetBoolValue() bool {
-	if x != nil {
-		return x.BoolValue
+	if x != nil && x.BoolValue != nil {
+		return *x.BoolValue
 	}
 	return false
 }
@@ -1008,16 +1008,16 @@ var File_readers_v1_readers_proto protoreflect.FileDescriptor
 const file_readers_v1_readers_proto_rawDesc = "" +
 	"\n" +
 	"\x18readers/v1/readers.proto\x12\n" +
-	"readers.v1\"\xcb\x04\n" +
+	"readers.v1\"\xee\x04\n" +
 	"\fPageMetadata\x12\x14\n" +
 	"\x05limit\x18\x01 \x01(\x04R\x05limit\x12\x16\n" +
 	"\x06offset\x18\x02 \x01(\x04R\x06offset\x12\x1a\n" +
 	"\bprotocol\x18\x03 \x01(\tR\bprotocol\x12\x12\n" +
-	"\x04name\x18\x04 \x01(\tR\x04name\x12\x14\n" +
-	"\x05value\x18\x05 \x01(\x01R\x05value\x12\x1c\n" +
-	"\tpublisher\x18\x06 \x01(\tR\tpublisher\x12\x1d\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\x12\x19\n" +
+	"\x05value\x18\x05 \x01(\x01H\x00R\x05value\x88\x01\x01\x12\x1c\n" +
+	"\tpublisher\x18\x06 \x01(\tR\tpublisher\x12\"\n" +
 	"\n" +
-	"bool_value\x18\a \x01(\bR\tboolValue\x12!\n" +
+	"bool_value\x18\a \x01(\bH\x01R\tboolValue\x88\x01\x01\x12!\n" +
 	"\fstring_value\x18\b \x01(\tR\vstringValue\x12\x1d\n" +
 	"\n" +
 	"data_value\x18\t \x01(\tR\tdataValue\x12\x12\n" +
@@ -1038,7 +1038,9 @@ const file_readers_v1_readers_proto_rawDesc = "" +
 	"publishers\x18\x14 \x03(\tR\n" +
 	"publishers\x12\x1d\n" +
 	"\n" +
-	"device_ids\x18\x15 \x03(\tR\tdeviceIds\"\x97\x01\n" +
+	"device_ids\x18\x15 \x03(\tR\tdeviceIdsB\b\n" +
+	"\x06_valueB\r\n" +
+	"\v_bool_value\"\x97\x01\n" +
 	"\x0fReadMessagesRes\x12\x14\n" +
 	"\x05total\x18\x01 \x01(\x04R\x05total\x12=\n" +
 	"\rpage_metadata\x18\x02 \x01(\v2\x18.readers.v1.PageMetadataR\fpageMetadata\x12/\n" +
@@ -1174,6 +1176,7 @@ func file_readers_v1_readers_proto_init() {
 	if File_readers_v1_readers_proto != nil {
 		return
 	}
+	file_readers_v1_readers_proto_msgTypes[0].OneofWrappers = []any{}
 	file_readers_v1_readers_proto_msgTypes[2].OneofWrappers = []any{
 		(*Message_Senml)(nil),
 		(*Message_Json)(nil),

@@ -275,7 +275,7 @@ function together(of: string, serial: string, m: Sender["measurements"][number],
 }
 
 function tested(q: URLSearchParams): ((m: { value?: number; bool_value?: boolean }) => boolean) | undefined {
-  if (q.has("vb")) return m => m.bool_value === true;
+  if (q.has("vb")) return m => m.bool_value === (q.get("vb") === "true");
   if (q.has("vs")) return () => false;
   if (!q.has("v")) return;
   const v = Number(q.get("v"));

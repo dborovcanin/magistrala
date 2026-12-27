@@ -8,9 +8,11 @@ describe("the test of a value", () => {
   it("comes back as it was chosen", () => {
     for (const test of [
       ["gt", "20.5"],
+      ["eq", "0"],
       ["is", "open"],
       ["has", "op"],
       ["on", ""],
+      ["off", ""],
       ["", ""],
     ] as const)
       expect(testOf(withTest({ subtopic: "a" }, [...test]))).toEqual(test);
@@ -24,9 +26,8 @@ describe("the test of a value", () => {
 
   it("is left out where the reader can't look for it", () => {
     expect(wrongTest(["gt", "much"])).toBeDefined();
-    expect(wrongTest(["eq", "0"])).toBeDefined();
-    expect(wrongTest(["is", "0"])).toBeUndefined();
-    expect(withTest({}, ["eq", "0"])).toEqual({});
+    expect(wrongTest(["eq", "0"])).toBeUndefined();
+    expect(withTest({}, ["gt", "much"])).toEqual({});
   });
 });
 
@@ -42,6 +43,7 @@ describe("a way to look", () => {
     expect(onlyOf(look)).toEqual({ subtopic: "a", protocol: undefined });
     expect(narrowed(look)).toBe(1);
     expect(narrowed({ ...look, view: "table" })).toBe(3);
+    expect(narrowed({ ...look, view: "table", only: { v: 0 } })).toBe(1);
   });
 
   it("is kept beside what else is in the extra data", () => {

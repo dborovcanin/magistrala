@@ -32,9 +32,9 @@ message PageMetadata {
   uint64 offset              = 2;
   string protocol            = 3;
   string name                = 4;
-  double value               = 5;
+  optional double value      = 5;
   string publisher           = 6;
-  bool bool_value            = 7;
+  optional bool bool_value   = 7;
   string string_value        = 8;
   string data_value          = 9;
   double from                = 10;

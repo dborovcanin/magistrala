@@ -148,9 +148,13 @@ func decodeList(_ context.Context, r *http.Request) (any, error) {
 		return nil, errors.Wrap(apiutil.ErrValidation, err)
 	}
 
-	v, err := apiutil.ReadNumQuery[float64](r, valueKey, 0)
-	if err != nil {
-		return nil, errors.Wrap(apiutil.ErrValidation, err)
+	var v *float64
+	if r.URL.Query().Has(valueKey) {
+		value, err := apiutil.ReadNumQuery[float64](r, valueKey, 0)
+		if err != nil {
+			return nil, errors.Wrap(apiutil.ErrValidation, err)
+		}
+		v = &value
 	}
 
 	comparator, err := apiutil.ReadStringQuery(r, comparatorKey, "")
@@ -168,9 +172,13 @@ func decodeList(_ context.Context, r *http.Request) (any, error) {
 		return nil, errors.Wrap(apiutil.ErrValidation, err)
 	}
 
-	vb, err := apiutil.ReadBoolQuery(r, boolValueKey, false)
-	if err != nil && err != apiutil.ErrNotFoundParam {
-		return nil, err
+	var vb *bool
+	if r.URL.Query().Has(boolValueKey) {
+		value, err := apiutil.ReadBoolQuery(r, boolValueKey, false)
+		if err != nil {
+			return nil, errors.Wrap(apiutil.ErrValidation, err)
+		}
+		vb = &value
 	}
 
 	from, err := apiutil.ReadNumQuery[float64](r, fromKey, 0)

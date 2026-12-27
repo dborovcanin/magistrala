@@ -68,7 +68,7 @@ export function withLooks(metadata: unknown, all: NamedLook[]) {
   return Object.keys(now).length ? now : null;
 }
 
-export type Test = "" | Comparator | "on" | "is" | "has";
+export type Test = "" | Comparator | "on" | "off" | "is" | "has";
 export const TESTS: [Test, string][] = [
   ["", "Any value"],
   ["eq", "Exactly"],
@@ -77,13 +77,14 @@ export const TESTS: [Test, string][] = [
   ["lt", "Less than"],
   ["le", "At most"],
   ["on", "Is on"],
+  ["off", "Is off"],
   ["is", "Is the text"],
   ["has", "Has the text"],
 ];
 
 /** The test of a value, as it is chosen and typed. */
 export function testOf({ v, vs, vb, comparator }: Only): [test: Test, text: string] {
-  if (vb) return ["on", ""];
+  if (vb) return [vb === "true" ? "on" : "off", ""];
   if (vs !== undefined) return [comparator === "ge" ? "has" : "is", vs];
   return v === undefined ? ["", ""] : [comparator ?? "eq", String(v)];
 }
@@ -92,13 +93,11 @@ export function testOf({ v, vs, vb, comparator }: Only): [test: Test, text: stri
 export function wrongTest([test, text]: [Test, string]): string | undefined {
   if (!["eq", "gt", "ge", "lt", "le"].includes(test) || !text.trim()) return;
   if (!Number.isFinite(Number(text))) return "This is not a number";
-  // The reader takes a 0 for no filter at all, and would give everything.
-  if (Number(text) === 0) return "0 can't be looked for. Write a number close to it, such as 0.001";
 }
 
 export function withTest(only: Only, [test, text]: [Test, string]): Only {
   const { v: _v, vs: _vs, vb: _vb, comparator: _c, ...rest } = only;
-  if (test === "on") return { ...rest, vb: "true" };
+  if (test === "on" || test === "off") return { ...rest, vb: test === "on" ? "true" : "false" };
   if (!test || !text.trim() || wrongTest([test, text])) return rest;
   if (test === "is" || test === "has") return { ...rest, vs: text, comparator: test === "has" ? "ge" : "eq" };
   return { ...rest, v: Number(text), comparator: test };

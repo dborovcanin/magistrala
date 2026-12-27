@@ -31,6 +31,24 @@ func TestDecodeReadMessagesRequestReadsDeviceIDs(t *testing.T) {
 	assert.Equal(t, []string{"meter-a", "meter-b"}, req.pageMeta.DeviceIDs)
 }
 
+func TestDecodeReadMessagesRequestTellsZeroFromNoFilter(t *testing.T) {
+	for _, pm := range []*grpcReadersV1.PageMetadata{
+		nil,
+		{},
+		{Value: new(0.0), BoolValue: new(false)},
+		{Value: new(2.5), BoolValue: new(true)},
+	} {
+		got, err := decodeReadMessagesRequest(context.Background(), &grpcReadersV1.ReadMessagesReq{PageMetadata: pm})
+		require.NoError(t, err)
+		req := got.(readMessagesReq)
+		if pm == nil {
+			pm = &grpcReadersV1.PageMetadata{}
+		}
+		assert.Equal(t, pm.Value, req.pageMeta.Value)
+		assert.Equal(t, pm.BoolValue, req.pageMeta.BoolValue)
+	}
+}
+
 func TestDecodeListGatewayDevicesRequest(t *testing.T) {
 	got, err := decodeListGatewayDevicesRequest(context.Background(), &grpcReadersV1.ListGatewayDevicesReq{
 		ChannelId:   "channel",

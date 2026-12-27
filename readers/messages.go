@@ -125,12 +125,14 @@ type PageMetadata struct {
 	// by assigning an empty slice here. It must short-circuit before calling
 	// ReadAll and return an empty page — the pattern publisherAuthorizer already
 	// uses for publishers via its noAccess result.
-	DeviceIDs   []string `json:"device_ids,omitempty"`
-	Protocol    string   `json:"protocol,omitempty"`
-	Name        string   `json:"name,omitempty"`
-	Value       float64  `json:"v,omitempty"`
+	DeviceIDs []string `json:"device_ids,omitempty"`
+	Protocol  string   `json:"protocol,omitempty"`
+	Name      string   `json:"name,omitempty"`
+	// Value and BoolValue are pointers because 0 and false can be looked for
+	// too: only nil means that there is no such filter.
+	Value       *float64 `json:"v,omitempty"`
 	Comparator  string   `json:"comparator,omitempty"`
-	BoolValue   bool     `json:"vb,omitempty"`
+	BoolValue   *bool    `json:"vb,omitempty"`
 	StringValue string   `json:"vs,omitempty"`
 	DataValue   string   `json:"vd,omitempty"`
 	From        float64  `json:"from,omitempty"`

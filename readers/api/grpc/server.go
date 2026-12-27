@@ -44,6 +44,11 @@ func NewReadersServer(svc readers.MessageRepository) grpcReadersV1.ReadersServic
 
 func decodeReadMessagesRequest(_ context.Context, grpcReq any) (any, error) {
 	req := grpcReq.(*grpcReadersV1.ReadMessagesReq)
+	var value *float64
+	var boolValue *bool
+	if pm := req.GetPageMetadata(); pm != nil {
+		value, boolValue = pm.Value, pm.BoolValue
+	}
 	return readMessagesReq{
 		chanID:    req.GetChannelId(),
 		workspace: req.GetWorkspaceId(),
@@ -61,8 +66,8 @@ func decodeReadMessagesRequest(_ context.Context, grpcReq any) (any, error) {
 			DeviceIDs:   req.GetPageMetadata().GetDeviceIds(),
 			Protocol:    req.GetPageMetadata().GetProtocol(),
 			Name:        req.GetPageMetadata().GetName(),
-			Value:       req.GetPageMetadata().GetValue(),
-			BoolValue:   req.GetPageMetadata().GetBoolValue(),
+			Value:       value,
+			BoolValue:   boolValue,
 			StringValue: req.GetPageMetadata().GetStringValue(),
 			DataValue:   req.GetPageMetadata().GetDataValue(),
 			Format:      req.GetPageMetadata().GetFormat(),

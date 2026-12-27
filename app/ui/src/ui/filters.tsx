@@ -52,7 +52,7 @@ export function Filters({ of: look, onChange }: { of: Look; onChange: (look: Loo
     setTest(now);
     onChange({ ...look, only: withTest(look.only, now) });
   };
-  const typed = test[0] !== "" && test[0] !== "on";
+  const typed = !["", "on", "off"].includes(test[0]);
   return (
     <section className="two filters" aria-label="Filter">
       <Field label="Subtopic" hint="All of it, such as boiler/top">

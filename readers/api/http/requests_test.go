@@ -67,6 +67,24 @@ func TestDecodeListReadsDeviceIDFilter(t *testing.T) {
 	assert.Equal(t, []string{"Meter.A-01:X", "meter/b,02"}, req.pageMeta.DeviceIDs)
 }
 
+func TestDecodeListTellsZeroFromNoFilter(t *testing.T) {
+	for query, want := range map[string]readers.PageMetadata{
+		"":              {},
+		"v=0&vb=false":  {Value: new(0.0), BoolValue: new(false)},
+		"v=2.5&vb=true": {Value: new(2.5), BoolValue: new(true)},
+	} {
+		decoded, err := decodeList(context.Background(), httptest.NewRequest("GET", "/?"+query, nil))
+		require.NoError(t, err, query)
+		got := decoded.(listMessagesReq).pageMeta
+		assert.Equal(t, want.Value, got.Value, query)
+		assert.Equal(t, want.BoolValue, got.BoolValue, query)
+	}
+	for _, query := range []string{"v=much", "v=", "vb=maybe", "vb=", "v=1&v=2"} {
+		_, err := decodeList(context.Background(), httptest.NewRequest("GET", "/?"+query, nil))
+		assert.Error(t, err, query)
+	}
+}
+
 func TestDecodeListWithoutDeviceIDFilterLeavesItUnset(t *testing.T) {
 	r := httptest.NewRequest("GET", "/", nil)
 	r.Header.Set("Authorization", "Bearer token")

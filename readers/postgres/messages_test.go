@@ -250,7 +250,7 @@ func TestReadSenml(t *testing.T) {
 			pageMeta: readers.PageMetadata{
 				Offset: 0,
 				Limit:  limit,
-				Value:  v,
+				Value:  &v,
 			},
 			page: readers.MessagesPage{
 				Total:    uint64(len(valueMsgs)),
@@ -263,7 +263,7 @@ func TestReadSenml(t *testing.T) {
 			pageMeta: readers.PageMetadata{
 				Offset:     0,
 				Limit:      limit,
-				Value:      v,
+				Value:      &v,
 				Comparator: readers.EqualKey,
 			},
 			page: readers.MessagesPage{
@@ -277,7 +277,7 @@ func TestReadSenml(t *testing.T) {
 			pageMeta: readers.PageMetadata{
 				Offset:     0,
 				Limit:      limit,
-				Value:      v + 1,
+				Value:      new(v + 1),
 				Comparator: readers.LowerThanKey,
 			},
 			page: readers.MessagesPage{
@@ -291,7 +291,7 @@ func TestReadSenml(t *testing.T) {
 			pageMeta: readers.PageMetadata{
 				Offset:     0,
 				Limit:      limit,
-				Value:      v + 1,
+				Value:      new(v + 1),
 				Comparator: readers.LowerThanEqualKey,
 			},
 			page: readers.MessagesPage{
@@ -305,7 +305,7 @@ func TestReadSenml(t *testing.T) {
 			pageMeta: readers.PageMetadata{
 				Offset:     0,
 				Limit:      limit,
-				Value:      v - 1,
+				Value:      new(v - 1),
 				Comparator: readers.GreaterThanKey,
 			},
 			page: readers.MessagesPage{
@@ -319,7 +319,7 @@ func TestReadSenml(t *testing.T) {
 			pageMeta: readers.PageMetadata{
 				Offset:     0,
 				Limit:      limit,
-				Value:      v - 1,
+				Value:      new(v - 1),
 				Comparator: readers.GreaterThanEqualKey,
 			},
 			page: readers.MessagesPage{
@@ -333,7 +333,7 @@ func TestReadSenml(t *testing.T) {
 			pageMeta: readers.PageMetadata{
 				Offset:    0,
 				Limit:     limit,
-				BoolValue: vb,
+				BoolValue: &vb,
 			},
 			page: readers.MessagesPage{
 				Total:    uint64(len(boolMsgs)),
