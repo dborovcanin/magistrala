@@ -203,7 +203,7 @@ export function Card({
 }: {
   title: string;
   /** How many are in it. */
-  count?: number;
+  count?: number | null;
   actions?: ReactNode;
   part?: string;
   /** The content brings its own space. */
@@ -390,12 +390,15 @@ export function Menu({
   button,
   side = "",
   look = buttonClass({ icon: true }),
+  stays,
   children,
 }: {
   label: string;
   button: ReactNode;
   side?: string;
   look?: string;
+  /** It is open until they go elsewhere, for several choices. */
+  stays?: boolean;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -416,7 +419,7 @@ export function Menu({
       {open && (
         // biome-ignore lint/a11y/noStaticElementInteractions: a click on one of the buttons in it closes it
         // biome-ignore lint/a11y/useKeyWithClickEvents: the buttons take the keys
-        <div className={`menu-list ${side}`} onClick={close}>
+        <div className={`menu-list ${side}`} onClick={stays ? undefined : close}>
           {children}
         </div>
       )}

@@ -180,7 +180,8 @@ title = "Edit group"
 kind = "edit"
 model = "Group"
 roles = ["member", "admin", "operator", "viewer"]
-fields = ["name", "description", "tags", "metadata"]
+fields = ["name", "parent", "description", "tags", "metadata"]
+only = { "parent" = ["admin", "operator"] }
 
 [[screen]]
 id = "dashboards"

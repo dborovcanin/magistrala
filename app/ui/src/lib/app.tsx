@@ -207,10 +207,12 @@ export function useMay(model: atom.Model | "Workspace", id: string | undefined) 
 /** After a change: everything shown of this workspace may be another. */
 export function useChanged() {
   const client = useQueryClient();
-  return useCallback(
-    () => client.invalidateQueries({ predicate: q => q.queryKey[0] !== "session" }),
-    [client],
-  );
+  return useCallback(() => {
+    // Counting may take long, and nobody waits for it.
+    void client.invalidateQueries({ queryKey: ["count"] });
+    const kept = ["session", "count"];
+    return client.invalidateQueries({ predicate: q => !kept.includes(String(q.queryKey[0])) });
+  }, [client]);
 }
 
 export function useRecord<M extends atom.Model>(model: M, id: string | undefined, joins?: string[]) {
@@ -232,6 +234,51 @@ export function useRecords<M extends atom.Model>(model: M, q: atom.ListQuery, en
 }
 
 const PAGE = 50;
+/** As long as a number is worth waiting for. */
+const PATIENCE = 20_000;
+
+/**
+ * How many there are, or null where that takes too long to find out. Counting
+ * may take many times longer than reading a page, so nothing waits for it.
+ */
+export function useCount(model: atom.Model, { search, filters }: atom.ListQuery = {}, enabled = true) {
+  const { workspace } = useApp();
+  const count = useQuery({
+    queryKey: ["count", workspace.id, model, search || undefined, filters],
+    queryFn: async ({ signal }) => {
+      const q = { search, filters, limit: 1, total: true };
+      const enough = AbortSignal.any([signal, AbortSignal.timeout(PATIENCE)]);
+      return (await atom.list(workspace.id, model, q, { signal: enough })).total ?? 0;
+    },
+    enabled,
+    staleTime: 60_000,
+    retry: false,
+  });
+  return count.isError ? null : count.data;
+}
+
+/** Records a page at a time. They are only counted where one page doesn't have them all. */
+export function usePages<M extends atom.Model>(model: M, q: atom.ListQuery, enabled = true) {
+  const { workspace } = useApp();
+  const pages = useInfiniteQuery({
+    queryKey: ["records", workspace.id, model, "pages", q],
+    queryFn: ({ pageParam, signal }) =>
+      atom.list(workspace.id, model, { ...q, limit: PAGE, after: pageParam }, { signal }),
+    initialPageParam: undefined as { id: string; sort?: unknown } | undefined,
+    getNextPageParam: last => {
+      const end = last.items.at(-1);
+      if (last.items.length < PAGE || !end) return undefined;
+      return { id: end.id, sort: q.sort && (end as Record<string, unknown>)[q.sort.field] };
+    },
+    placeholderData: keepPreviousData,
+    // All pages are read again, one after another: not many, each time they come back to the tab.
+    refetchOnWindowFocus: query => (query.state.data?.pages.length ?? 0) <= 3,
+    enabled,
+  });
+  const items = pages.data?.pages.flatMap(p => p.items);
+  const counted = useCount(model, q, enabled && pages.hasNextPage && !pages.isPlaceholderData);
+  return { pages, items, total: pages.hasNextPage ? counted : items?.length };
+}
 
 /** A page at a time, of what is asked for by how many came before it: people, workspaces. */
 export function useOffsets<P extends atom.Page<unknown>>(
@@ -252,29 +299,12 @@ export function useOffsets<P extends atom.Page<unknown>>(
 
 /** Records that belong to one: the first of them, how many there are, and the way to more. */
 export function useParts<M extends atom.Model>(model: M, q: atom.ListQuery, enabled = true) {
-  const { workspace } = useApp();
-  const pages = useInfiniteQuery({
-    queryKey: ["records", workspace.id, model, "parts", q],
-    queryFn: ({ pageParam, signal }) =>
-      atom.list(
-        workspace.id,
-        model,
-        { ...q, limit: PAGE, after: pageParam, total: pageParam === undefined },
-        { signal },
-      ),
-    initialPageParam: undefined as { id: string; sort?: unknown } | undefined,
-    getNextPageParam: last => {
-      const end = last.items.at(-1);
-      if (last.items.length < PAGE || !end) return undefined;
-      return { id: end.id, sort: q.sort && (end as Record<string, unknown>)[q.sort.field] };
-    },
-    placeholderData: keepPreviousData,
-    enabled,
-  });
+  const { pages, items, total } = usePages(model, q, enabled);
   return {
-    items: pages.data?.pages.flatMap(p => p.items),
-    total: pages.data?.pages[0]?.total,
+    items,
+    total,
     isPending: pages.isPending,
+    error: pages.error,
     busy: pages.isFetchingNextPage,
     more: pages.hasNextPage ? () => void pages.fetchNextPage() : undefined,
   };

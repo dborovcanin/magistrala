@@ -487,7 +487,11 @@ export interface Credential {
 }
 export const credentials = (id: string, { signal }: Signal = {}) =>
   call<Page<Credential>>(`/atom/entities/${id}/credentials`, { signal });
-export const createKey = (id: string) =>
-  call<{ credential_id: string; key: string }>(`/atom/entities/${id}/shared-keys`, { body: {} });
+/** Makes a key, or keeps the one given. */
+export const createKey = (id: string, key?: string) =>
+  call<{ credential_id: string; key: string }>(`/atom/entities/${id}/shared-keys`, { body: { key } });
+/** A key once more. Atom writes down who looked at it. */
+export const revealKey = (entity: string, id: string) =>
+  call<{ key: string }>(`/atom/entities/${entity}/shared-keys/${id}/reveal`, { method: "POST" });
 export const revokeCredential = (entity: string, id: string) =>
   call<void>(`/atom/entities/${entity}/credentials/${id}`, { method: "DELETE" });

@@ -9,6 +9,7 @@ import {
   CirclePlus,
   Crown,
   Ellipsis,
+  FileUp,
   KeyRound,
   Mail,
   Pencil,
@@ -16,7 +17,7 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import * as atom from "../api/atom";
 import { useApp, useChanged, useOffsets } from "../lib/app";
 import { addPerson } from "../lib/people";
@@ -25,6 +26,8 @@ import { Asks } from "../ui/asks";
 import { Ago, Badge, Button, Confirm, Empty, Menu, Problem, State, useToast } from "../ui/kit";
 import { type Column, Heading, SearchBox, useEnd, usePaused } from "../ui/list";
 import { Screen } from "../ui/screen";
+
+const ImportPeople = lazy(async () => ({ default: (await import("./imports")).ImportPeople }));
 
 type Status = "" | "active" | "inactive" | "suspended" | "deleted";
 const STATES: [Status, string][] = [
@@ -149,9 +152,14 @@ export function Accounts() {
       id="accounts"
       title="All accounts"
       actions={
-        <Button look="main" onClick={() => setMaking("one")}>
-          <CirclePlus size={16} /> New account
-        </Button>
+        <>
+          <Button onClick={() => setMaking("many")}>
+            <FileUp size={16} /> Import
+          </Button>
+          <Button look="main" onClick={() => setMaking("one")}>
+            <CirclePlus size={16} /> New account
+          </Button>
+        </>
       }
     >
       <div className="row">
@@ -266,6 +274,11 @@ export function Accounts() {
           </div>
         )}
       </div>
+      {making === "many" && (
+        <Suspense>
+          <ImportPeople everywhere onClose={() => setMaking(undefined)} />
+        </Suspense>
+      )}
       {making === "one" && (
         <Asks
           title="New account"

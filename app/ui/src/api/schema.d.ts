@@ -304,8 +304,8 @@ export interface components {
             external_id?: string | null;
             isGateway?: boolean | null;
             metadata?: unknown;
-            tags?: string | null;
             name?: string | null;
+            tags?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -318,6 +318,7 @@ export interface components {
             external_id?: string | null;
             isGateway?: boolean;
             metadata?: unknown;
+            name?: string;
             tags?: string | null;
         };
         DeviceType: {
@@ -1136,7 +1137,7 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
-                    /** @description Words to find, ten at most: each must be in some searched field the person may read. Searched: Human (name); Device (external_id, tags, name); DeviceType (description, name); Channel (description, name, tags); Dashboard (description, name, tags); Group (description, name, tags); Team (description, name) */
+                    /** @description Words to find, ten at most: each must be in some searched field the person may read. Searched: Human (name); Device (external_id, name, tags); DeviceType (description, name); Channel (description, name, tags); Dashboard (description, name, tags); Group (description, name, tags); Team (description, name) */
                     search?: string;
                     /** @description Also count every record the person may read */
                     total?: boolean;

@@ -924,6 +924,38 @@ textarea.input {
 .table .right {
   text-align: end;
 }
+.table .pick {
+  width: 2.75rem;
+  padding-right: 0;
+  cursor: default;
+}
+.pick input {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--act);
+}
+.pick + :is(th, td) {
+  padding-left: 0.75rem;
+}
+.chosen-bar {
+  position: sticky;
+  z-index: 5;
+  top: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem 0.5rem 1.25rem;
+  border-radius: var(--look-radius);
+  background: var(--chosen);
+  box-shadow: var(--raised);
+}
+.chosen-bar > :first-child {
+  margin-right: 0.5rem;
+  font-weight: 500;
+}
 progress {
   height: 0.5rem;
   accent-color: var(--act);
@@ -980,6 +1012,31 @@ progress {
 .items a.cut {
   color: var(--ink);
   font-weight: 500;
+}
+
+.card.in {
+  padding: 1.25rem;
+}
+.tree li > .row {
+  min-height: 2.25rem;
+}
+.tree .tree {
+  margin-left: 0.8125rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--line);
+}
+.tree li > p {
+  margin-left: 2.75rem;
+}
+.tree a {
+  color: var(--ink);
+  font-weight: 500;
+}
+.tree [aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+.no-turn {
+  width: 1.75rem;
 }
 
 /* Things on top */
@@ -1059,6 +1116,20 @@ dialog > .in {
 }
 .menu-list button.danger {
   color: var(--bad);
+}
+.columns li {
+  display: flex;
+  align-items: center;
+  padding: 0.125rem 0.125rem 0.125rem 0.5rem;
+  white-space: nowrap;
+}
+.menu-list .columns .button {
+  width: 1.75rem;
+  padding: 0;
+  justify-content: center;
+}
+.menu-list > .input {
+  margin-bottom: 0.25rem;
 }
 .menu-list .none {
   padding: 0.5rem;

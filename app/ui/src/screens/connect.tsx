@@ -1,7 +1,7 @@
 // Copyright (c) Abstract Machines
 // SPDX-License-Identifier: Apache-2.0
 
-// What a device needs to connect, ready to copy. Its key is shown only once.
+// What a device needs to connect, ready to copy.
 
 import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
@@ -27,7 +27,7 @@ export function Connect({ id, secret, channel }: { id: string; secret: string; c
     <div className="stack">
       <div className="note warn">
         <TriangleAlert size={16} />
-        <span>Copy the key now. It isn't shown again, but you can make a new one.</span>
+        <span>Copy the key now. Whoever manages the device can look at it again, under its keys.</span>
       </div>
       <div className="stack" style={{ gap: "0.375rem" }}>
         <h3>Device id</h3>

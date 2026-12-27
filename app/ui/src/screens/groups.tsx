@@ -1,17 +1,20 @@
 // Copyright (c) Abstract Machines
 // SPDX-License-Identifier: Apache-2.0
 
-import { CirclePlus, Ellipsis, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { CirclePlus, Ellipsis, FileUp, ListTree, Plus, Table2, Trash2 } from "lucide-react";
+import { lazy, Suspense, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import * as atom from "../api/atom";
 import { To, useApp, useChanged, useGo, useMay, useParts, useRecord } from "../lib/app";
+import { writeEach } from "../lib/batch";
+import { Bulk } from "../ui/bulk";
 import { common, type FormField, RecordForm } from "../ui/form";
-import { buttonClass, Card, Confirm, Empty, Menu, Tags, useToast } from "../ui/kit";
+import { Button, buttonClass, Card, Choice, Confirm, Empty, Menu, Tags, useToast } from "../ui/kit";
 import { type Column, RecordList } from "../ui/list";
 import { Part } from "../ui/parts";
 import { Loaded, Screen } from "../ui/screen";
 import { ShareButton } from "../ui/share";
+import { GroupTree } from "../ui/tree";
 import { Times } from "./channels";
 import { Extra } from "./devices";
 
@@ -27,36 +30,115 @@ const columns: Column<atom.Row<"Group">>[] = [
   { field: "tags", title: "Tags", extra: true, show: g => <Tags of={g.tags} /> },
 ];
 
+const ImportGroups = lazy(async () => ({ default: (await import("./imports")).ImportGroups }));
+
 export function Groups() {
-  const { is } = useApp();
+  const { workspace, is } = useApp();
+  const [importing, setImporting] = useState(false);
+  const [shown, setShown] = useState(() => localStorage.getItem("Group as") ?? "table");
+  // A guest may be given a group without the one that it is in.
+  const choice = is("viewer") && (
+    <Choice
+      label="Shown as"
+      value={shown}
+      options={[
+        [
+          "table",
+          <>
+            <Table2 size={16} /> Table
+          </>,
+        ],
+        [
+          "tree",
+          <>
+            <ListTree size={16} /> Tree
+          </>,
+        ],
+      ]}
+      onChange={as => {
+        localStorage.setItem("Group as", as);
+        setShown(as);
+      }}
+    />
+  );
+  const tree = choice && shown === "tree";
   return (
     <Screen
       id="groups"
       title="Groups"
       actions={
         is("operator") && (
-          <To className={buttonClass({ look: "main" })} to="/new-group" data-action="create">
-            <CirclePlus size={16} /> New group
-          </To>
+          <>
+            <Button onClick={() => setImporting(true)}>
+              <FileUp size={16} /> Import
+            </Button>
+            <To className={buttonClass({ look: "main" })} to="/new-group" data-action="create">
+              <CirclePlus size={16} /> New group
+            </To>
+          </>
         )
       }
     >
-      <RecordList
-        model="Group"
-        columns={columns}
-        joins={["parent"]}
-        path={g => `/group/${g.id}`}
-        search="Find by name or tag"
-        empty={
-          <Empty title="No groups yet">
-            <p>
-              {is("operator")
-                ? "Put the devices and channels of a site, a building or a customer in a group, and share them all at once."
-                : "Groups that somebody shares with you appear here."}
-            </p>
-          </Empty>
-        }
-      />
+      {tree && (
+        <>
+          <div className="row">{choice}</div>
+          <div className="card in">
+            <GroupTree />
+          </div>
+        </>
+      )}
+      {!tree && (
+        <RecordList
+          controls={choice}
+          model="Group"
+          columns={columns}
+          joins={["parent"]}
+          path={g => `/group/${g.id}`}
+          search="Find by name or tag"
+          bulk={
+            is("operator")
+              ? (rows, done) => (
+                  <Bulk
+                    rows={rows}
+                    what={["group", "groups"]}
+                    onDone={done}
+                    label="Delete"
+                    icon={Trash2}
+                    did="deleted"
+                    danger
+                    run={(chosen, watch) =>
+                      writeEach(
+                        chosen,
+                        g => ({ op: "delete", model: "Group", id: g.id }),
+                        all => atom.write(workspace.id, all),
+                        watch,
+                      )
+                    }
+                  >
+                    <p>
+                      Whoever the groups were shared with loses what is in them. Their devices and channels
+                      stay.
+                    </p>
+                  </Bulk>
+                )
+              : undefined
+          }
+          empty={
+            <Empty title="No groups yet">
+              <p>
+                {is("operator")
+                  ? "Put the devices and channels of a site, a building or a customer in a group, and share them all at once."
+                  : "Groups that somebody shares with you appear here."}
+              </p>
+            </Empty>
+          }
+        />
+      )}
+      {importing && (
+        <Suspense>
+          <ImportGroups onClose={() => setImporting(false)} />
+        </Suspense>
+      )}
     </Screen>
   );
 }
@@ -276,7 +358,7 @@ export function NewGroup() {
                   label: "Inside",
                   kind: "group",
                   placeholder: "Find a group",
-                  hint: "Whoever the outer group is shared with sees this one too. It cannot be moved later.",
+                  hint: "Whoever the outer group is shared with sees this one too.",
                 },
                 ...fields.slice(1),
               ]}
@@ -299,18 +381,34 @@ export function NewGroup() {
 
 export function EditGroup() {
   const { id = "" } = useParams();
-  const { workspace } = useApp();
+  const { workspace, is } = useApp();
   const go = useGo();
   const changed = useChanged();
-  const group = useRecord("Group", id);
+  const group = useRecord("Group", id, ["parent"]);
   return (
     <Loaded of={group}>
       {g => (
         <Screen id="edit-group" title={`Edit ${g.name}`} back={[`/group/${id}`, g.name ?? "Group"]} narrow>
           <Card title="About the group">
             <RecordForm
-              fields={fields}
-              from={g}
+              fields={[
+                ...fields.slice(0, 1),
+                {
+                  name: "parent",
+                  label: "Inside",
+                  kind: "group",
+                  placeholder: "Find a group",
+                  hint: "Whoever the outer group is shared with sees this one, and what is in it. Empty: in no other.",
+                  without: [id],
+                  // Moving it shares it with others, so a guest who may edit it can't.
+                  shown: is("operator"),
+                },
+                ...fields.slice(1),
+              ]}
+              from={{
+                ...g,
+                parent: g.parent && { id: g.parent, name: g["parent.name"] ?? "A group you can't see" },
+              }}
               send="Save"
               action="update"
               back={`/group/${id}`}

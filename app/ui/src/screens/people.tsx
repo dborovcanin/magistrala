@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQuery } from "@tanstack/react-query";
-import { CirclePlus, Ellipsis, Plus, Trash2, UserMinus } from "lucide-react";
-import { useRef, useState } from "react";
+import { CirclePlus, Ellipsis, FileUp, Plus, Trash2, UserMinus } from "lucide-react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import * as atom from "../api/atom";
 import { ApiError } from "../api/client";
@@ -35,12 +35,15 @@ import { Part } from "../ui/parts";
 import { Loaded, Screen, Waiting } from "../ui/screen";
 import { Times } from "./channels";
 
+const ImportPeople = lazy(async () => ({ default: (await import("./imports")).ImportPeople }));
+
 export function People() {
   const { workspace, me } = useApp();
   const say = useToast();
   const changed = useChanged();
   const [text, setText] = useState("");
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [show, setShow] = useState<"in" | "invited">("in");
   const [leaves, setLeaves] = useState<atom.Entity>();
   const [error, setError] = useState<unknown>();
@@ -78,9 +81,14 @@ export function People() {
       id="people"
       title="People"
       actions={
-        <Button look="main" onClick={() => setAdding(true)}>
-          <CirclePlus size={16} /> Add people
-        </Button>
+        <>
+          <Button onClick={() => setImporting(true)}>
+            <FileUp size={16} /> Import
+          </Button>
+          <Button look="main" onClick={() => setAdding(true)}>
+            <CirclePlus size={16} /> Add people
+          </Button>
+        </>
       }
     >
       <div className="row">
@@ -180,6 +188,11 @@ export function People() {
         )}
       </div>
       {adding && <AddPeople onClose={() => setAdding(false)} />}
+      {importing && (
+        <Suspense>
+          <ImportPeople onClose={() => setImporting(false)} />
+        </Suspense>
+      )}
       {leaves && (
         <Confirm
           title={`Remove ${leaves.name}?`}

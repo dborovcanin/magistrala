@@ -24,6 +24,8 @@ export interface FormField {
   /** What is wrong with it, if anything. */
   check?: (value: unknown) => string | undefined;
   most?: number;
+  /** Ids of records not to offer. */
+  without?: string[];
   /** Only for whoever may change it. */
   shown?: boolean;
 }
@@ -164,6 +166,7 @@ export function RecordForm({
                     value={value as Option | null}
                     onChange={set}
                     placeholder={f.placeholder}
+                    without={f.without}
                   />
                 );
               const text = {

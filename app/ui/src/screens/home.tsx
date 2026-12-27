@@ -4,18 +4,12 @@
 // What there is in the workspace, and the dashboards to look at.
 
 import { Boxes, CircleCheck, CirclePlus, Cpu, Radio, Users } from "lucide-react";
-import type * as atom from "../api/atom";
-import { To, useApp, useRecords } from "../lib/app";
+import { To, useApp, useCount, useRecords } from "../lib/app";
 import { buttonClass, Card, Empty, Problem, State } from "../ui/kit";
 import { DashboardLink } from "../ui/preview";
 import { Screen } from "../ui/screen";
 
 const LATEST = 8;
-
-/** Only how many there are, and none of them. */
-function useCount(model: atom.Model, filters?: atom.Filter[], enabled = true) {
-  return useRecords(model, { filters, limit: 1, total: true }, enabled).data?.total;
-}
 
 function Count({
   icon: Icon,
@@ -27,18 +21,21 @@ function Count({
   icon: typeof Cpu;
   name: string;
   to: string;
-  all?: number;
+  /** Null where there are too many to count. */
+  all?: number | null;
   /** How many are disabled, for what can be. */
-  off?: number;
+  off?: number | null;
 }) {
   return (
     <li className="card count">
       <To to={to}>
         <Icon size={32} />
-        <b className="num">{all === undefined ? <span className="wait" /> : all.toLocaleString()}</b>
+        <b className="num">
+          {all === undefined ? <span className="wait" /> : (all?.toLocaleString() ?? "Many")}
+        </b>
         <span className="soft">{name}</span>
       </To>
-      {all !== undefined && off !== undefined && (
+      {typeof all === "number" && typeof off === "number" && (
         <p className="row">
           <To to={`${to}?state=enabled`}>
             <State of={true} /> <span className="num">{(all - off).toLocaleString()}</span>
@@ -57,24 +54,20 @@ export function Home() {
   const devices = useCount("Device");
   const channels = useCount("Channel");
   const groups = useCount("Group");
-  const devicesOff = useCount("Device", [{ field: "status", op: "ne", value: "active" }]);
-  const channelsOff = useCount("Channel", [{ field: "enabled", op: "eq", value: false }]);
-  const people = useCount("Human", undefined, is("admin"));
-  const latest = useRecords("Dashboard", {
-    sort: { field: "updatedAt", desc: true },
-    limit: LATEST,
-    total: true,
-  });
-  const dashboards = latest.data?.total;
+  const devicesOff = useCount("Device", { filters: [{ field: "status", op: "ne", value: "active" }] });
+  const channelsOff = useCount("Channel", { filters: [{ field: "enabled", op: "eq", value: false }] });
+  const people = useCount("Human", {}, is("admin"));
+  const dashboards = useCount("Dashboard");
+  const latest = useRecords("Dashboard", { sort: { field: "updatedAt", desc: true }, limit: LATEST });
   const make = (
     <To className={buttonClass({ look: "main" })} to="/new-dashboard" data-action="create">
       <CirclePlus size={16} /> New dashboard
     </To>
   );
   const first: [done: boolean, to: string, name: string, about: string, may: boolean][] = [
-    [Boolean(devices), "/add-device", "Add a device", "It gets a key to sign in with.", is("admin")],
-    [Boolean(channels), "/new-channel", "Make a channel", "Devices send to it, and listen on it.", true],
-    [Boolean(dashboards), "/new-dashboard", "Make a dashboard", "Charts of what they send.", true],
+    [devices !== 0, "/add-device", "Add a device", "It gets a key to sign in with.", is("admin")],
+    [channels !== 0, "/new-channel", "Make a channel", "Devices send to it, and listen on it.", true],
+    [dashboards !== 0, "/new-dashboard", "Make a dashboard", "Charts of what they send.", true],
   ];
   const known = [devices, channels, dashboards].every(n => n !== undefined);
   return (
@@ -109,9 +102,9 @@ export function Home() {
       <div className="head">
         <h2>Latest dashboards</h2>
         <div className="row">
-          {dashboards !== undefined && dashboards > LATEST && (
+          {Boolean(dashboards && dashboards > LATEST) && (
             <To className={buttonClass({})} to="/dashboards">
-              All {dashboards.toLocaleString()}
+              All {dashboards?.toLocaleString()}
             </To>
           )}
           {make}

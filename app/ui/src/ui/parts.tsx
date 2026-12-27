@@ -33,7 +33,7 @@ export function Part({
   model?: string;
   items: Item[] | undefined;
   /** What `items` are read from, where there may be more than are shown. */
-  of?: { total?: number; busy: boolean; more?: () => void };
+  of?: { total?: number | null; busy: boolean; more?: () => void };
   none: string;
   /** Adds one, where the person may. */
   add?: { kind: Kind; label: string; on: (id: string) => Promise<unknown>; without?: string[] } | ReactNode;

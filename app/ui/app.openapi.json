@@ -755,7 +755,7 @@
                   },
                   "search": {
                     "type": "string",
-                    "description": "Words to find, ten at most: each must be in some searched field the person may read. Searched: Human (name); Device (external_id, tags, name); DeviceType (description, name); Channel (description, name, tags); Dashboard (description, name, tags); Group (description, name, tags); Team (description, name)"
+                    "description": "Words to find, ten at most: each must be in some searched field the person may read. Searched: Human (name); Device (external_id, name, tags); DeviceType (description, name); Channel (description, name, tags); Dashboard (description, name, tags); Group (description, name, tags); Team (description, name)"
                   },
                   "total": {
                     "type": "boolean",
@@ -3560,13 +3560,13 @@
             ]
           },
           "metadata": {},
-          "tags": {
+          "name": {
             "type": [
               "string",
               "null"
             ]
           },
-          "name": {
+          "tags": {
             "type": [
               "string",
               "null"
@@ -3602,6 +3602,9 @@
             "type": "boolean"
           },
           "metadata": {},
+          "name": {
+            "type": "string"
+          },
           "tags": {
             "type": [
               "string",

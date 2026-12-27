@@ -1,15 +1,32 @@
 // Copyright (c) Abstract Machines
 // SPDX-License-Identifier: Apache-2.0
 
-import { CirclePlus, Ellipsis, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Boxes, CirclePlus, Ellipsis, FileUp, Power, PowerOff, Trash2 } from "lucide-react";
+import { lazy, Suspense, useState } from "react";
 import { useParams } from "react-router";
 import * as atom from "../api/atom";
+import { explain } from "../api/client";
 import { To, useApp, useChanged, useGo, useMay, useParts, useRecord } from "../lib/app";
+import { type Watch, writeEach } from "../lib/batch";
+import { Bulk } from "../ui/bulk";
 import { common, type FormField, RecordForm } from "../ui/form";
-import { Ago, buttonClass, Card, Confirm, CopyButton, Empty, Menu, State, Tags, useToast } from "../ui/kit";
+import {
+  Ago,
+  Button,
+  buttonClass,
+  Card,
+  Confirm,
+  CopyButton,
+  Empty,
+  Field,
+  Menu,
+  State,
+  Tags,
+  useToast,
+} from "../ui/kit";
 import { type Column, RecordList, useStates } from "../ui/list";
 import { Part } from "../ui/parts";
+import { type Option, Picker } from "../ui/picker";
 import { Readings } from "../ui/readings";
 import { Loaded, Screen } from "../ui/screen";
 import { ShareButton } from "../ui/share";
@@ -28,8 +45,11 @@ const columns: Column<atom.Row<"Channel">>[] = [
   { field: "enabled", title: "State", show: c => <State of={c.enabled} /> },
 ];
 
+const ImportChannels = lazy(async () => ({ default: (await import("./imports")).ImportChannels }));
+
 export function Channels() {
   const { is } = useApp();
+  const [importing, setImporting] = useState(false);
   const states = useStates(
     { field: "enabled", op: "eq", value: true },
     { field: "enabled", op: "eq", value: false },
@@ -40,9 +60,14 @@ export function Channels() {
       title="Channels"
       actions={
         is("operator") && (
-          <To className={buttonClass({ look: "main" })} to="/new-channel" data-action="create">
-            <CirclePlus size={16} /> New channel
-          </To>
+          <>
+            <Button onClick={() => setImporting(true)}>
+              <FileUp size={16} /> Import
+            </Button>
+            <To className={buttonClass({ look: "main" })} to="/new-channel" data-action="create">
+              <CirclePlus size={16} /> New channel
+            </To>
+          </>
         )
       }
     >
@@ -53,6 +78,7 @@ export function Channels() {
         search="Find by name or tag"
         filters={states.filters}
         controls={states.control}
+        bulk={is("operator") ? (rows, done) => <ChannelBulk rows={rows} done={done} /> : undefined}
         empty={
           <Empty title="No channels yet">
             <p>
@@ -63,7 +89,64 @@ export function Channels() {
           </Empty>
         }
       />
+      {importing && (
+        <Suspense>
+          <ImportChannels onClose={() => setImporting(false)} />
+        </Suspense>
+      )}
     </Screen>
+  );
+}
+
+/** What can be done to several channels at once. */
+function ChannelBulk({ rows, done }: { rows: atom.Row<"Channel">[]; done: () => void }) {
+  const { workspace } = useApp();
+  const [group, setGroup] = useState<Option | null>(null);
+  const all = { rows, what: ["channel", "channels"] as [string, string], onDone: done };
+  const write = (one: (c: (typeof rows)[number]) => atom.Write) => (chosen: typeof rows, watch: Watch) =>
+    writeEach(chosen, one, writes => atom.write(workspace.id, writes), watch);
+  const enable = (enabled: boolean) =>
+    write(c => ({ op: "update", model: "Channel", id: c.id, values: { enabled } }));
+  return (
+    <>
+      <Bulk
+        {...all}
+        label="Put in a group"
+        icon={Boxes}
+        did="put in the group"
+        ready={Boolean(group)}
+        run={write(c => ({
+          op: "members",
+          model: "Channel",
+          id: c.id,
+          field: "groups",
+          member: group?.id ?? "",
+        }))}
+      >
+        <Field label="Group" hint="Whoever the group is shared with sees them too.">
+          {p => <Picker {...p} kind="group" value={group} onChange={setGroup} />}
+        </Field>
+      </Bulk>
+      <Bulk {...all} label="Enable" icon={Power} did="enabled" run={enable(true)}>
+        <p>They carry messages again.</p>
+      </Bulk>
+      <Bulk {...all} label="Disable" icon={PowerOff} did="disabled" run={enable(false)}>
+        <p>Nothing can be sent to them or received from them, until you enable them again.</p>
+      </Bulk>
+      <Bulk
+        {...all}
+        label="Delete"
+        icon={Trash2}
+        did="deleted"
+        danger
+        run={write(c => ({ op: "delete", model: "Channel", id: c.id }))}
+      >
+        <p>
+          Devices can no longer send to them or listen to them, and nobody can open their messages. This
+          cannot be undone.
+        </p>
+      </Bulk>
+    </>
   );
 }
 
@@ -75,7 +158,12 @@ export function Channel() {
   const changed = useChanged();
   const channel = useRecord("Channel", id);
   const { may, ready } = useMay("Channel", id);
-  const [asks, setAsks] = useState(false);
+  const [asks, setAsks] = useState<"delete" | "disable">();
+  const enable = async (enabled: boolean) => {
+    await atom.update(workspace.id, "Channel", id, { enabled });
+    await changed();
+    say(enabled ? "Enabled" : "Disabled");
+  };
   const filters: atom.Filter[] = [{ field: "channel", op: "eq", value: id }];
   const senders = useParts("Publisher", { filters, joins: ["device"] });
   const listeners = useParts("Subscriber", { filters, joins: ["device"] });
@@ -114,7 +202,15 @@ export function Channel() {
               {may("delete") && (
                 <span data-action="delete">
                   <Menu label="More" button={<Ellipsis size={16} />}>
-                    <button type="button" className="danger" onClick={() => setAsks(true)}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        c.enabled ? setAsks("disable") : enable(true).catch(e => say(explain(e), true))
+                      }
+                    >
+                      <Power size={14} /> {c.enabled ? "Disable" : "Enable"}
+                    </button>
+                    <button type="button" className="danger" onClick={() => setAsks("delete")}>
                       <Trash2 size={14} /> Delete
                     </button>
                   </Menu>
@@ -232,11 +328,21 @@ export function Channel() {
               )}
             </div>
           </div>
-          {asks && (
+          {asks === "disable" && (
+            <Confirm
+              title={`Disable ${c.name}?`}
+              act="Disable"
+              onClose={() => setAsks(undefined)}
+              onAct={() => enable(false)}
+            >
+              Nothing can be sent to it or received from it, until you enable it again.
+            </Confirm>
+          )}
+          {asks === "delete" && (
             <Confirm
               title={`Delete ${c.name}?`}
               act="Delete"
-              onClose={() => setAsks(false)}
+              onClose={() => setAsks(undefined)}
               onAct={async () => {
                 await atom.remove(workspace.id, "Channel", id);
                 go("/channels");

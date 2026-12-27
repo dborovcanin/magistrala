@@ -49,6 +49,11 @@ All are in `src/ui`, but for the menu and the bar, in `src/shell.tsx`.
 - **RecordList**: a table with the search box and filters above it. The name
   leads to the record. More rows load while scrolling. Columns marked `extra`
   are left out on a phone. With `card` it is shown as cards, or as the table.
+  Rows can be chosen, and a bar over them then says what can be done to all of
+  them. Each person chooses the columns and their order for themselves.
+- **Import**: a CSV file with the names of the fields in its first line. What is
+  wrong with a line is said before anything is made, and the lines that were
+  left out can be saved, corrected and imported again.
 - **A record's page**: at the left what people came for, such as its messages,
   and what it is connected to; its details in a narrow column at the right.
 - **RecordForm**: one column, labels above, "(optional)" where a field may

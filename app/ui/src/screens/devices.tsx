@@ -2,12 +2,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useQuery } from "@tanstack/react-query";
-import { CirclePlus, Ellipsis, KeyRound, Plus, Power, RadioTower, Trash2 } from "lucide-react";
-import { useState } from "react";
-import { useParams } from "react-router";
+import {
+  Boxes,
+  CirclePlus,
+  Ellipsis,
+  Eye,
+  FileUp,
+  KeyRound,
+  Plus,
+  Power,
+  PowerOff,
+  Radio,
+  RadioTower,
+  Trash2,
+} from "lucide-react";
+import { lazy, Suspense, useState } from "react";
+import { useParams, useSearchParams } from "react-router";
 import * as atom from "../api/atom";
 import { To, useApp, useChanged, useGo, useMay, useParts, useRecord, useRecords } from "../lib/app";
+import { each, type Watch, writeEach } from "../lib/batch";
 import { dataOf, placeOf, readPlace, withPlace, writtenPlace } from "../lib/places";
+import { Bulk } from "../ui/bulk";
 import { common, RecordForm } from "../ui/form";
 import {
   Ago,
@@ -17,6 +32,7 @@ import {
   Card,
   Choice,
   Confirm,
+  CopyButton,
   Dialog,
   Empty,
   Field,
@@ -35,7 +51,7 @@ import { Loaded, Screen } from "../ui/screen";
 import { ShareButton } from "../ui/share";
 import { Connect } from "./connect";
 
-/** "Water Meter 2", for every version of every type. */
+/** "Water Meter v2", for every version of every type. */
 export function useTypeNames() {
   const versions = useRecords("DeviceTypeVersion", { joins: ["deviceType"], limit: 200 });
   const all = (versions.data?.items ?? []).map(v => ({
@@ -43,17 +59,36 @@ export function useTypeNames() {
     type: v.deviceType ?? "",
     version: v.version ?? 0,
     status: v.status,
+    typeName: String(v["deviceType.name"] ?? "Type"),
     name: `${v["deviceType.name"] ?? "Type"} v${v.version}`,
   }));
   return { all, nameOf: (id?: string | null) => all.find(v => v.id === id)?.name };
 }
 
 type Kind = "all" | "device" | "gateway";
+const KINDS: [Kind, string][] = [
+  ["all", "All"],
+  ["device", "Devices"],
+  ["gateway", "Gateways"],
+];
+
+const ImportDevices = lazy(async () => ({ default: (await import("./imports")).ImportDevices }));
 
 export function Devices() {
   const { is } = useApp();
   const types = useTypeNames();
-  const [kind, setKind] = useState<Kind>("all");
+  const [importing, setImporting] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const put = (name: string, value: string) => {
+    if (value) params.set(name, value);
+    else params.delete(name);
+    setParams(params, { replace: true });
+  };
+  const kind = KINDS.find(([k]) => k === params.get("kind"))?.[0] ?? "all";
+  const names = [...new Map(types.all.map(v => [v.type, v.typeName]))].sort((a, b) =>
+    a[1].localeCompare(b[1]),
+  );
+  const type = names.find(([id]) => id === params.get("type"))?.[0];
   const states = useStates(
     { field: "status", op: "eq", value: "active" },
     { field: "status", op: "ne", value: "active" },
@@ -87,9 +122,14 @@ export function Devices() {
       title="Devices"
       actions={
         is("admin") && (
-          <To className={buttonClass({ look: "main" })} to="/add-device">
-            <CirclePlus size={16} /> Add device
-          </To>
+          <>
+            <Button onClick={() => setImporting(true)}>
+              <FileUp size={16} /> Import
+            </Button>
+            <To className={buttonClass({ look: "main" })} to="/add-device">
+              <CirclePlus size={16} /> Add device
+            </To>
+          </>
         )
       }
     >
@@ -101,22 +141,43 @@ export function Devices() {
         filters={[
           ...states.filters,
           ...(kind === "all" ? [] : [{ field: "isGateway", op: "eq" as const, value: kind === "gateway" }]),
+          ...(type
+            ? [
+                {
+                  field: "deviceTypeVersion",
+                  op: "in" as const,
+                  values: types.all.filter(v => v.type === type).map(v => v.id),
+                },
+              ]
+            : []),
         ]}
         controls={
           <>
             <Choice
               label="Kind"
               value={kind}
-              options={[
-                ["all", "All"],
-                ["device", "Devices"],
-                ["gateway", "Gateways"],
-              ]}
-              onChange={setKind}
+              options={KINDS}
+              onChange={k => put("kind", k === "all" ? "" : k)}
             />
             {states.control}
+            {names.length > 0 && (
+              <select
+                className="input narrower"
+                aria-label="Type"
+                value={type ?? ""}
+                onChange={e => put("type", e.target.value)}
+              >
+                <option value="">Any type</option>
+                {names.map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            )}
           </>
         }
+        bulk={is("operator") ? (rows, done) => <DeviceBulk rows={rows} done={done} /> : undefined}
         empty={
           <Empty title="No devices yet">
             <p>
@@ -129,7 +190,116 @@ export function Devices() {
           </Empty>
         }
       />
+      {importing && (
+        <Suspense>
+          <ImportDevices onClose={() => setImporting(false)} />
+        </Suspense>
+      )}
     </Screen>
+  );
+}
+
+/** What can be done to several devices at once. */
+function DeviceBulk({ rows, done }: { rows: atom.Row<"Device">[]; done: () => void }) {
+  const { workspace, is } = useApp();
+  const [channel, setChannel] = useState<Option | null>(null);
+  const [group, setGroup] = useState<Option | null>(null);
+  const [sends, setSends] = useState(true);
+  const [listens, setListens] = useState(true);
+  const all = { rows, what: ["device", "devices"] as [string, string], onDone: done };
+  const send = (writes: atom.Write[]) => atom.write(workspace.id, writes);
+  const connect = async (chosen: typeof rows, { tell, signal }: Watch) => {
+    const fields = [sends && "publishers", listens && "subscribers"].filter(f => f !== false);
+    const failed = new Map<string, { item: (typeof rows)[number]; error: unknown }>();
+    for (const [i, field] of fields.entries()) {
+      const before = (i * chosen.length) / fields.length;
+      const wrong = await writeEach(
+        chosen,
+        d => ({ op: "members", model: "Channel", id: channel?.id ?? "", field, member: d.id }),
+        send,
+        { tell: n => tell?.(Math.round(before + n / fields.length)), signal },
+      );
+      for (const f of wrong) failed.set(f.item.id, f);
+    }
+    return [...failed.values()];
+  };
+  return (
+    <>
+      <Bulk
+        {...all}
+        label="Connect"
+        icon={Radio}
+        did="connected"
+        ready={Boolean(channel) && (sends || listens)}
+        run={connect}
+      >
+        <Field label="Channel">
+          {p => <Picker {...p} kind="channel" value={channel} onChange={setChannel} />}
+        </Field>
+        <label className="check">
+          <input type="checkbox" checked={sends} onChange={e => setSends(e.target.checked)} />
+          They send to it
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={listens} onChange={e => setListens(e.target.checked)} />
+          They listen to it
+        </label>
+      </Bulk>
+      <Bulk
+        {...all}
+        label="Put in a group"
+        icon={Boxes}
+        did="put in the group"
+        ready={Boolean(group)}
+        run={(chosen, watch) =>
+          writeEach(
+            chosen,
+            d => ({ op: "members", model: "Device", id: d.id, field: "groups", member: group?.id ?? "" }),
+            send,
+            watch,
+          )
+        }
+      >
+        <Field label="Group" hint="Whoever the group is shared with sees them too.">
+          {p => <Picker {...p} kind="group" value={group} onChange={setGroup} />}
+        </Field>
+      </Bulk>
+      {is("admin") && (
+        <>
+          <Bulk
+            {...all}
+            label="Enable"
+            icon={Power}
+            did="enabled"
+            run={(chosen, watch) => each(chosen, d => atom.setEnabled(d.id, true), watch)}
+          >
+            <p>They can connect again.</p>
+          </Bulk>
+          <Bulk
+            {...all}
+            label="Disable"
+            icon={PowerOff}
+            did="disabled"
+            run={(chosen, watch) => each(chosen, d => atom.setEnabled(d.id, false), watch)}
+          >
+            <p>They can no longer connect, until you enable them again. Their settings and messages stay.</p>
+          </Bulk>
+          <Bulk
+            {...all}
+            label="Delete"
+            icon={Trash2}
+            did="deleted"
+            danger
+            run={(chosen, watch) => each(chosen, d => atom.deleteEntity(d.id), watch)}
+          >
+            <p>
+              The devices and their keys are gone for good, and they can no longer connect. Messages that they
+              sent stay on their channels.
+            </p>
+          </Bulk>
+        </>
+      )}
+    </>
   );
 }
 
@@ -289,6 +459,11 @@ export function Device() {
               <div className="stack">
                 <Card title="Details">
                   <dl className="facts">
+                    <dt>Sign-in name</dt>
+                    <dd className="row" style={{ flexWrap: "nowrap", gap: "0.25rem" }}>
+                      <span className="mono one-line">{id}</span>
+                      <CopyButton text={id} what="the name it signs in with" />
+                    </dd>
                     {d.external_id && (
                       <>
                         <dt>Serial</dt>
@@ -510,6 +685,7 @@ export function Extra({ value }: { value: unknown }) {
 
 function Keys({ id, name, onClose }: { id: string; name: string; onClose: () => void }) {
   const [made, setMade] = useState<string>();
+  const [seen, setSeen] = useState<Record<string, string>>({});
   const [error, setError] = useState<unknown>();
   const keys = useQuery({
     queryKey: ["keys", id],
@@ -530,7 +706,7 @@ function Keys({ id, name, onClose }: { id: string; name: string; onClose: () => 
     <Dialog title={`Keys of ${name}`} onClose={onClose}>
       <p className="soft">
         A device signs in with its id and any of its keys. To change a key, make a new one, put it on the
-        device, then remove the old one.
+        device, then remove the old one. It is written down who looks at a key.
       </p>
       <Problem error={error ?? keys.error} />
       {active.length ? (
@@ -538,9 +714,30 @@ function Keys({ id, name, onClose }: { id: string; name: string; onClose: () => 
           {active.map(k => (
             <li key={k.id}>
               <KeyRound size={14} />
-              <span className="cut">
-                Made <Ago at={Date.parse(k.created_at)} />
-              </span>
+              {seen[k.id] ? (
+                <>
+                  <span className="cut mono">{seen[k.id]}</span>
+                  <CopyButton text={seen[k.id] ?? ""} what="the key" />
+                </>
+              ) : (
+                <>
+                  <span className="cut">
+                    Made <Ago at={Date.parse(k.created_at)} />
+                  </span>
+                  <Button
+                    small
+                    look="quiet"
+                    onClick={() =>
+                      run(async () => {
+                        const { key } = await atom.revealKey(id, k.id);
+                        setSeen(now => ({ ...now, [k.id]: key }));
+                      })
+                    }
+                  >
+                    <Eye size={14} /> Show
+                  </Button>
+                </>
+              )}
               <Button small look="danger" onClick={() => run(() => atom.revokeCredential(id, k.id))}>
                 Remove
               </Button>

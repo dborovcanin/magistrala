@@ -3,15 +3,22 @@
 
 // A list of records: found, sorted and loaded page by page on the server.
 
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, LayoutGrid, Search, Table2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronUp,
+  Columns3,
+  LayoutGrid,
+  Search,
+  Table2,
+} from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import * as atom from "../api/atom";
-import { To, useApp, useGo } from "../lib/app";
-import { Choice, Empty, Problem } from "./kit";
-
-const PAGE = 50;
+import type * as atom from "../api/atom";
+import { To, useGo, usePages } from "../lib/app";
+import { arranged, moved, type Saved, saveColumns, savedColumns } from "../lib/columns";
+import { Button, Choice, Empty, Menu, Problem } from "./kit";
 
 export interface Column<R> {
   field: string;
@@ -115,6 +122,7 @@ export function RecordList<M extends atom.Model>({
   sort: first = { field: "name" },
   controls,
   card,
+  bulk,
   empty,
 }: {
   model: M;
@@ -129,35 +137,38 @@ export function RecordList<M extends atom.Model>({
   controls?: ReactNode;
   /** It may be shown as cards, too, and is at first. */
   card?: (row: atom.Row<M>) => ReactNode;
+  /** What can be done to the rows that are chosen. */
+  bulk?: (rows: atom.Row<M>[], done: () => void) => ReactNode;
   empty: ReactNode;
 }) {
-  const { workspace } = useApp();
   const go = useGo();
-  const [text, setText] = useState("");
+  const [params, setParams] = useSearchParams();
+  const [text, setText] = useState(params.get("q") ?? "");
   const [sort, setSort] = useState(first);
   const [shown, setShown] = useState(() => localStorage.getItem(`${model} as`) ?? "cards");
   const cards = shown === "cards" ? card : undefined;
   const wanted = usePaused(text.trim());
+  // In the address, so that it is still there on the way back, and others can link to it.
+  useEffect(() => {
+    if ((params.get("q") ?? "") === wanted) return;
+    setParams(
+      now => {
+        if (wanted) now.set("q", wanted);
+        else now.delete("q");
+        return now;
+      },
+      { replace: true },
+    );
+  }, [wanted]);
   const ask = { search: wanted, filters: filters?.length ? filters : undefined, sort, joins };
-  const pages = useInfiniteQuery({
-    queryKey: ["records", workspace.id, model, "pages", ask],
-    queryFn: ({ pageParam, signal }) =>
-      atom.list(
-        workspace.id,
-        model,
-        { ...ask, limit: PAGE, after: pageParam, total: pageParam === undefined },
-        { signal },
-      ),
-    initialPageParam: undefined as { id: string; sort?: unknown } | undefined,
-    getNextPageParam: last => {
-      const end = last.items.at(-1);
-      if (last.items.length < PAGE || !end) return undefined;
-      return { id: end.id, sort: (end as Record<string, unknown>)[sort.field] };
-    },
-    placeholderData: keepPreviousData,
-  });
-  const rows = pages.data?.pages.flatMap(p => p.items) ?? [];
-  const total = pages.data?.pages[0]?.total;
+  const { pages, items: rows = [], total } = usePages(model, ask);
+  const [saved, setSaved] = useState(() => savedColumns(model));
+  const all = arranged(columns, saved);
+  const seen = all.filter(c => c.shown).map(c => c.column);
+  // Only what is on the page: nothing happens to a row that isn't shown.
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const chosen = bulk && !cards ? rows.filter(r => picked.has(r.id)) : [];
+  const unpick = () => setPicked(new Set());
 
   const end = useEnd(pages);
 
@@ -199,7 +210,25 @@ export function RecordList<M extends atom.Model>({
             }}
           />
         )}
+        {!cards && (
+          <ColumnMenu
+            of={all.map(({ column, shown }) => ({ field: column.field, title: column.title, shown }))}
+            onChange={to => {
+              saveColumns(model, to);
+              setSaved(to);
+            }}
+          />
+        )}
       </div>
+      {bulk && chosen.length > 0 && (
+        <section className="chosen-bar" aria-label="What is chosen">
+          <span className="num">{chosen.length.toLocaleString()} chosen</span>
+          {bulk(chosen, unpick)}
+          <Button small look="quiet" onClick={unpick}>
+            Choose none
+          </Button>
+        </section>
+      )}
       <Problem error={pages.error} again={() => void pages.refetch()} />
       <div className={cards && rows.length ? "stack" : "card"} aria-busy={pages.isFetching}>
         {pages.isPending ? (
@@ -221,7 +250,20 @@ export function RecordList<M extends atom.Model>({
             <table>
               <thead>
                 <tr>
-                  {columns.map(c => (
+                  {bulk && (
+                    <th className="pick">
+                      <input
+                        type="checkbox"
+                        aria-label="Choose all that are shown"
+                        checked={chosen.length === rows.length}
+                        ref={box => {
+                          if (box) box.indeterminate = chosen.length > 0 && chosen.length < rows.length;
+                        }}
+                        onChange={e => setPicked(new Set(e.target.checked ? rows.map(r => r.id) : []))}
+                      />
+                    </th>
+                  )}
+                  {seen.map(c => (
                     <Heading key={c.field} of={c} sort={sort} onSort={setSort} />
                   ))}
                 </tr>
@@ -231,11 +273,26 @@ export function RecordList<M extends atom.Model>({
                   <tr
                     key={row.id}
                     onClick={e => {
-                      if (!(e.target as Element).closest("a, button") && !getSelection()?.toString())
+                      if (!(e.target as Element).closest("a, button, .pick") && !getSelection()?.toString())
                         go(path(row));
                     }}
                   >
-                    {columns.map((c, i) => (
+                    {bulk && (
+                      <td className="pick">
+                        <input
+                          type="checkbox"
+                          aria-label={`Choose ${"name" in row && row.name ? row.name : "it"}`}
+                          checked={picked.has(row.id)}
+                          onChange={e => {
+                            const now = new Set(picked);
+                            if (e.target.checked) now.add(row.id);
+                            else now.delete(row.id);
+                            setPicked(now);
+                          }}
+                        />
+                      </td>
+                    )}
+                    {seen.map((c, i) => (
                       <td
                         key={c.field}
                         className={[i === 0 && "main-cell", c.extra && "extra", c.right && "right"]
@@ -260,9 +317,11 @@ export function RecordList<M extends atom.Model>({
         {rows.length > 0 && (
           <div className="more" ref={end}>
             <span className="num">
-              {total !== undefined && total > rows.length
-                ? `${rows.length} of ${total.toLocaleString()}`
-                : `${rows.length} in all`}
+              {!pages.hasNextPage
+                ? `${rows.length.toLocaleString()} in all`
+                : total
+                  ? `${rows.length.toLocaleString()} of ${total.toLocaleString()}`
+                  : `The first ${rows.length.toLocaleString()}`}
             </span>
             {pages.isFetchingNextPage && <span>Loading more…</span>}
           </div>
@@ -278,6 +337,58 @@ const icon = (Icon: typeof Search, text: string) => (
   </>
 );
 
+/** Which columns are shown, and in which order. */
+function ColumnMenu({
+  of: all,
+  onChange,
+}: {
+  of: { field: string; title: string; shown: boolean }[];
+  onChange: (to: Saved) => void;
+}) {
+  const saved = all.map(({ field, shown }) => ({ field, shown }));
+  return (
+    <Menu label="Columns" button={<Columns3 size={16} />} stays>
+      <ul className="columns">
+        {all.slice(1).map((c, i) => (
+          <li key={c.field}>
+            <label className="check grow">
+              <input
+                type="checkbox"
+                checked={c.shown}
+                onChange={e =>
+                  onChange(saved.map(s => (s.field === c.field ? { ...s, shown: e.target.checked } : s)))
+                }
+              />
+              {c.title}
+            </label>
+            <Button
+              small
+              icon
+              look="quiet"
+              aria-label={`${c.title} further left`}
+              disabled={i === 0}
+              onClick={() => onChange(moved(saved, c.field, -1))}
+            >
+              <ChevronUp size={14} />
+            </Button>
+            <Button
+              small
+              icon
+              look="quiet"
+              aria-label={`${c.title} further right`}
+              disabled={i === all.length - 2}
+              onClick={() => onChange(moved(saved, c.field, 1))}
+            >
+              <ChevronDown size={14} />
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Menu>
+  );
+}
+
+/** The name of a column, to sort by where the server can. */
 export function Heading<R>({
   of: c,
   sort,
