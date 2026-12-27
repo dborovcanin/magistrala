@@ -2,7 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
-import { type ComponentType, lazy, type ReactNode, StrictMode, Suspense, useCallback } from "react";
+import {
+  type ComponentType,
+  lazy,
+  type ReactNode,
+  StrictMode,
+  Suspense,
+  useCallback,
+  useEffect,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import "@fontsource-variable/inter";
@@ -10,16 +18,12 @@ import "./theme.css";
 import * as atom from "./api/atom";
 import { ApiError } from "./api/client";
 import { AppProvider, type Need, useAccess, useTo } from "./lib/app";
+import { from, loadScreens } from "./lib/screens";
 import { SignIn } from "./screens/sign-in";
 import { Nowhere } from "./screens/start";
 import { applyTheme, Shell } from "./shell";
 import { Problem, Toasts } from "./ui/kit";
 import { Closed, Guard, Waiting } from "./ui/screen";
-
-type Named<K extends string> = Record<K, ComponentType>;
-/** A screen's code is loaded when it is opened for the first time. */
-const from = <K extends string>(load: () => Promise<Named<K>>, name: K) =>
-  lazy(async () => ({ default: (await load())[name] }));
 
 const home = () => import("./screens/home");
 const devices = () => import("./screens/devices");
@@ -97,11 +101,18 @@ function App() {
     location.assign("/");
   }, [client]);
   const enter = useCallback((id: string) => location.assign(`/?tenant=${id}`), []);
+  const signedIn = access.state === "in";
+  // Once the first screen has asked for what it shows.
+  useEffect(() => {
+    if (!signedIn) return;
+    const timer = setTimeout(loadScreens, 500);
+    return () => clearTimeout(timer);
+  }, [signedIn]);
   const invited = path === "/invitations/accept";
   // Links from emails, for whoever opens them.
   if (path === "/reset-password") return <Late screen={<ResetPassword />} />;
   if (path === "/verify-email") return <Late screen={<VerifyEmail />} />;
-  if (invited && (access.state === "in" || access.state === "nowhere"))
+  if (invited && (signedIn || access.state === "nowhere"))
     return <Late screen={<AcceptInvitation onIn={enter} />} />;
   switch (access.state) {
     case "loading":
