@@ -16,12 +16,21 @@ import {
   RadioTower,
   Trash2,
 } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useState } from "react";
+import { Fragment, lazy, type ReactNode, Suspense, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import * as atom from "../api/atom";
 import { To, useApp, useChanged, useGo, useMay, useParts, useRecord, useRecords } from "../lib/app";
 import { each, type Watch, writeEach } from "../lib/batch";
 import { dataOf, placeOf, readPlace, withPlace, writtenPlace } from "../lib/places";
+import {
+  apart,
+  asFields,
+  fieldsOf,
+  propertiesOf,
+  saidOf,
+  withoutProperties,
+  withProperties,
+} from "../lib/properties";
 import { Bulk } from "../ui/bulk";
 import { common, RecordForm } from "../ui/form";
 import {
@@ -62,8 +71,15 @@ export function useTypeNames() {
     status: v.status,
     typeName: String(v["deviceType.name"] ?? "Type"),
     name: `${v["deviceType.name"] ?? "Type"} v${v.version}`,
+    properties: propertiesOf(v.capabilities),
   }));
-  return { all, nameOf: (id?: string | null) => all.find(v => v.id === id)?.name };
+  const one = (id: unknown) => all.find(v => v.id === id);
+  return {
+    all,
+    nameOf: (id?: string | null) => one(id)?.name,
+    /** What people write down about a device of this type. */
+    asks: (id: unknown) => one(id)?.properties ?? [],
+  };
 }
 
 type Kind = "all" | "device" | "gateway";
@@ -497,7 +513,18 @@ export function Device() {
                         </dd>
                       </>
                     )}
-                    <Extra value={at ? withPlace(d.metadata, undefined) : d.metadata} />
+                    {saidOf(d.metadata, types.asks(d.deviceTypeVersion)).map(p => (
+                      <Fragment key={p.name}>
+                        <dt>{p.name}</dt>
+                        <dd>{p.text}</dd>
+                      </Fragment>
+                    ))}
+                    <Extra
+                      value={withoutProperties(
+                        at ? withPlace(d.metadata, undefined) : d.metadata,
+                        types.asks(d.deviceTypeVersion),
+                      )}
+                    />
                     {at && (
                       <>
                         <dt>Location</dt>
@@ -781,12 +808,14 @@ function Keys({ id, name, onClose }: { id: string; name: string; onClose: () => 
   );
 }
 
-/** The extra data as two fields: where the device is, and the rest. */
-function location(metadata: unknown) {
+/** The extra data as several fields: where the device is, what its type asks for, and the rest. */
+function fieldsIn(metadata: unknown, asked: ReturnType<typeof propertiesOf>) {
   const at = placeOf(metadata);
-  return at
-    ? { location: writtenPlace(at), metadata: withPlace(metadata, undefined) }
-    : { location: null, metadata: metadata ? dataOf(metadata) : null };
+  return {
+    ...asFields(metadata),
+    location: at ? writtenPlace(at) : null,
+    metadata: withoutProperties(at ? withPlace(metadata, undefined) : metadata, asked),
+  };
 }
 
 export function EditDevice() {
@@ -815,6 +844,7 @@ export function EditDevice() {
                       .filter(v => v.status === "active" || v.id === d.deviceTypeVersion)
                       .map((v): [string, string] => [v.id, v.name]),
                   ],
+                  follow: version => fieldsOf(types.asks(version)),
                 },
                 {
                   name: "isGateway",
@@ -831,18 +861,27 @@ export function EditDevice() {
                 },
                 common.metadata,
               ]}
-              from={{ ...d, ...location(d.metadata) }}
+              from={{ ...d, ...fieldsIn(d.metadata, types.asks(d.deviceTypeVersion)) }}
               send="Save"
               action="update"
               back={`/device/${id}`}
-              onSend={async ({ location: at, ...values }) => {
-                // Both are kept in one place.
-                if (at !== undefined || "metadata" in values) {
-                  const now = location(d.metadata);
-                  const place = at === undefined ? now.location : at;
+              onSend={async all => {
+                const { said, rest } = apart(all);
+                const { location: at, ...values } = rest;
+                const retyped = "deviceTypeVersion" in values;
+                const type = retyped ? values.deviceTypeVersion : d.deviceTypeVersion;
+                // All of these are kept in one place.
+                if (at !== undefined || "metadata" in values || retyped || Object.keys(said).length) {
+                  const before = types.asks(d.deviceTypeVersion);
+                  const data = dataOf(d.metadata);
+                  const place = at === undefined ? placeOf(data) : readPlace(String(at ?? ""));
+                  const own = "metadata" in values ? values.metadata : withoutProperties(data, before);
+                  const kept = Object.fromEntries(
+                    before.filter(p => p.name in data).map(p => [p.name, data[p.name]]),
+                  );
                   values.metadata = withPlace(
-                    "metadata" in values ? values.metadata : now.metadata,
-                    readPlace(String(place ?? "")),
+                    withProperties({ ...dataOf(own), ...kept }, types.asks(type), said),
+                    place,
                   );
                 }
                 await atom.update(workspace.id, "Device", id, values);
@@ -963,6 +1002,7 @@ export function AddDevice() {
                 ["", "None"],
                 ...types.all.filter(v => v.status === "active").map((v): [string, string] => [v.id, v.name]),
               ],
+              follow: version => fieldsOf(types.asks(version)),
             },
             {
               name: "isGateway",
@@ -974,7 +1014,11 @@ export function AddDevice() {
           ]}
           send="Add device"
           back="/devices"
-          onSend={async ({ name, external_id, ...values }) => {
+          onSend={async all => {
+            const { said, rest } = apart(all);
+            const { name, external_id, ...values } = rest;
+            const metadata = withProperties(null, types.asks(values.deviceTypeVersion), said);
+            if (metadata) values.metadata = metadata;
             // Several steps, as its identity, its record and its key are kept
             // apart. When one fails there is no half-made device left.
             const entity = await atom.createEntity({

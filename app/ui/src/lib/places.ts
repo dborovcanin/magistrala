@@ -8,7 +8,7 @@ export interface Place {
   longitude: number;
 }
 
-type Data = Record<string, unknown>;
+export type Data = Record<string, unknown>;
 const LATITUDE = ["latitude", "lat"];
 const LONGITUDE = ["longitude", "lon", "lng"];
 
@@ -58,6 +58,13 @@ export function areaOf(metadata: unknown): Area | undefined {
   return type === "rectangle" && a && b ? { type, bounds: [a, b] } : undefined;
 }
 
+/** The extra data with this area in it, or with none. What else is in it stays. */
+export function withArea(metadata: unknown, area: Area | undefined): Data | null {
+  const { perimeter: _, ...rest } = dataOf(metadata);
+  const all = area ? { ...rest, perimeter: area } : rest;
+  return Object.keys(all).length ? all : null;
+}
+
 export function placeOf(metadata: unknown): Place | undefined {
   const at = object(dataOf(metadata).location);
   const one = (names: string[]) => names.map(n => at[n]).find(v => v !== undefined);
@@ -78,6 +85,38 @@ export function readPlace(text: string): Place | undefined {
 }
 /** To a tenth of a metre. */
 export const writtenPlace = (p: Place) => [p.latitude, p.longitude].map(v => Number(v.toFixed(6))).join(", ");
+
+/** A corner on each line, or one place with how far it reaches, in metres: "43.5081, 16.4402, 250". */
+export function readArea(text: string): Area | undefined {
+  const lines = text.split("\n").filter(l => l.trim());
+  const [, middle = "", far] = /^(.+[,;\s])\s*(\d+(?:\.\d+)?)\s*$/.exec(lines[0] ?? "") ?? [];
+  const at = lines.length === 1 && readPlace(middle.replace(/[,;\s]+$/, ""));
+  if (at && Number(far) > 0)
+    return { type: "circle", center: [at.latitude, at.longitude], radius: Number(far) };
+  const coordinates = lines.flatMap((l): [number, number][] => {
+    const corner = readPlace(l);
+    return corner ? [[corner.latitude, corner.longitude]] : [];
+  });
+  return coordinates.length > 2 && coordinates.length === lines.length
+    ? { type: "polygon", coordinates }
+    : undefined;
+}
+export function writtenArea(area: Area): string {
+  const line = ([latitude, longitude]: [number, number]) => writtenPlace({ latitude, longitude });
+  if (area.type === "circle") return `${line(area.center)}, ${area.radius}`;
+  if (area.type === "polygon") return area.coordinates.map(line).join("\n");
+  const [[a, b], [c, d]] = area.bounds;
+  return (
+    [
+      [a, b],
+      [a, d],
+      [c, d],
+      [c, b],
+    ] as [number, number][]
+  )
+    .map(line)
+    .join("\n");
+}
 
 interface Said {
   device: string;

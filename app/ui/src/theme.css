@@ -1785,6 +1785,23 @@ button.link:hover {
   max-width: 100%;
 }
 
+/* What a device type says about its devices, a line for each thing */
+
+.measure {
+  flex-wrap: nowrap;
+}
+.measure > .input:first-child {
+  flex: 1 1 8rem;
+  min-width: 6rem;
+}
+.aside {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+  padding: 0.75rem 0 0.75rem 1rem;
+  border-left: 2px solid var(--line);
+}
+
 /* One of several things in a chart */
 
 .source {
@@ -2008,6 +2025,9 @@ button.link:hover {
 }
 
 @media (max-width: 45rem) {
+  .measure {
+    flex-wrap: wrap;
+  }
   .shell {
     display: block;
   }

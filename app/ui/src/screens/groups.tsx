@@ -7,11 +7,13 @@ import { useParams, useSearchParams } from "react-router";
 import * as atom from "../api/atom";
 import { To, useApp, useChanged, useGo, useMay, useParts, useRecord } from "../lib/app";
 import { writeEach } from "../lib/batch";
+import { areaOf, readArea, withArea, writtenArea } from "../lib/places";
 import { Bulk } from "../ui/bulk";
-import { common, type FormField, RecordForm } from "../ui/form";
+import { common, type FormField, RecordForm, type Values } from "../ui/form";
 import { Button, buttonClass, Card, Choice, Confirm, Empty, Menu, Tags, useToast } from "../ui/kit";
 import { type Column, RecordList } from "../ui/list";
 import { Part } from "../ui/parts";
+import { AreaMap } from "../ui/place";
 import { Loaded, Screen } from "../ui/screen";
 import { ShareButton } from "../ui/share";
 import { GroupTree } from "../ui/tree";
@@ -157,6 +159,7 @@ export function Group() {
   const devices = useParts("GroupDevice", { filters: of("group"), joins: ["device"] });
   const channels = useParts("GroupChannel", { filters: of("group"), joins: ["channel"] });
   const edit = is("operator");
+  const area = areaOf(group.data?.metadata);
   return (
     <Loaded of={group} and={ready}>
       {g => (
@@ -274,9 +277,10 @@ export function Group() {
                       </dd>
                     </>
                   )}
-                  <Extra value={g.metadata} />
+                  <Extra value={area ? withArea(g.metadata, undefined) : g.metadata} />
                   <Times of={g} />
                 </dl>
+                {area && <AreaMap area={area} name={g.name ?? "The group"} />}
               </Card>
               <Part
                 title="Groups in it"
@@ -327,8 +331,27 @@ const fields: FormField[] = [
   { ...common.name, placeholder: "North site" },
   common.description,
   common.tags,
+  {
+    name: "area",
+    label: "Area",
+    kind: "area",
+    hint: "Press on the map for each corner. Dashboards draw it, with the devices of the group.",
+  },
   common.metadata,
 ];
+
+function asDrawn(metadata: unknown): Values {
+  const area = areaOf(metadata);
+  return area ? { area: writtenArea(area), metadata: withArea(metadata, undefined) } : { metadata };
+}
+
+/** The area is kept in the extra data, but has a field of its own. */
+function withDrawn({ area, ...values }: Values, before?: unknown): Values {
+  if (area === undefined && !("metadata" in values)) return values;
+  const own = "metadata" in values ? values.metadata : before;
+  const now = area === undefined ? areaOf(before) : readArea(String(area ?? ""));
+  return { ...values, metadata: now || area !== undefined ? withArea(own, now) : own };
+}
 
 export function NewGroup() {
   const { workspace } = useApp();
@@ -367,7 +390,7 @@ export function NewGroup() {
               action="create"
               back={p ? `/group/${p.id}` : "/groups"}
               onSend={async values => {
-                const { id } = await atom.create(workspace.id, "Group", values);
+                const { id } = await atom.create(workspace.id, "Group", withDrawn(values));
                 await changed();
                 go(`/group/${id}`, true);
               }}
@@ -407,13 +430,14 @@ export function EditGroup() {
               ]}
               from={{
                 ...g,
+                ...asDrawn(g.metadata),
                 parent: g.parent && { id: g.parent, name: g["parent.name"] ?? "A group you can't see" },
               }}
               send="Save"
               action="update"
               back={`/group/${id}`}
               onSend={async values => {
-                await atom.update(workspace.id, "Group", id, values);
+                await atom.update(workspace.id, "Group", id, withDrawn(values, g.metadata));
                 await changed();
                 go(`/group/${id}`);
               }}

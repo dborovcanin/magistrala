@@ -6,17 +6,17 @@
 import { type ReactNode, useState } from "react";
 import type { Model } from "../api/atom";
 import { useGo } from "../lib/app";
-import { readPlace } from "../lib/places";
+import { readArea, readPlace } from "../lib/places";
 import { Button, Field, Problem } from "./kit";
 import { type Kind, type Option, Picker } from "./picker";
-import { PlaceInput } from "./place";
+import { AreaInput, PlaceInput } from "./place";
 
 export type Values = Record<string, unknown>;
 
 export interface FormField {
   name: string;
   label: string;
-  kind?: "text" | "long" | "json" | "yes" | "one" | "number" | "place" | Kind;
+  kind?: "text" | "long" | "json" | "yes" | "one" | "number" | "place" | "area" | Kind;
   options?: [value: string, text: string][];
   hint?: ReactNode;
   required?: boolean;
@@ -28,6 +28,8 @@ export interface FormField {
   without?: string[];
   /** Only for whoever may change it. */
   shown?: boolean;
+  /** Further fields, which follow from what is chosen here. */
+  follow?: (value: unknown) => FormField[];
 }
 
 /** As it is typed, and as it is sent. */
@@ -41,7 +43,7 @@ function typed(field: FormField, value: unknown): unknown {
 }
 
 const isPicker = (f: FormField): f is FormField & { kind: Kind } =>
-  !["text", "long", "json", "yes", "one", "number", "place", undefined].includes(f.kind);
+  !["text", "long", "json", "yes", "one", "number", "place", "area", undefined].includes(f.kind);
 
 function sent(field: FormField, value: unknown): unknown {
   if (isPicker(field)) return (value as Option | null)?.id ?? null;
@@ -65,6 +67,8 @@ function wrong(field: FormField, value: unknown): string | undefined {
   if (field.kind === "number" && !Number.isFinite(Number(value))) return "This is not a number";
   if (field.kind === "place" && !readPlace(String(value)))
     return "Write latitude and longitude, such as 43.5081, 16.4402";
+  if (field.kind === "area" && !readArea(String(value)))
+    return "Choose three corners at least, or write one place and how many metres around it";
   if (field.most && String(value).length > field.most) return `At most ${field.most} characters`;
   return field.check?.(value);
 }
@@ -90,23 +94,24 @@ export function RecordForm({
   children?: ReactNode;
 }) {
   const go = useGo();
-  const fields = all.filter(f => f.shown !== false);
-  const [first] = useState<Values>(() =>
-    Object.fromEntries(fields.map(f => [f.name, typed(f, from[f.name])])),
-  );
-  const [now, setNow] = useState(first);
+  // As it was when the form was opened, whatever others change meanwhile.
+  const [start] = useState(from);
+  const [typing, setTyping] = useState<Values>({});
+  const first = (f: FormField) => typed(f, start[f.name]);
+  const now = (f: FormField) => (f.name in typing ? typing[f.name] : first(f));
+  const fields = all.filter(f => f.shown !== false).flatMap(f => [f, ...(f.follow?.(now(f)) ?? [])]);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
-  const problems = Object.fromEntries(fields.map(f => [f.name, wrong(f, now[f.name])]));
+  const problems = Object.fromEntries(fields.map(f => [f.name, wrong(f, now(f))]));
 
   const submit = async () => {
     setTried(true);
     if (fields.some(f => problems[f.name])) return;
     const values: Values = {};
     for (const f of fields) {
-      const value = sent(f, now[f.name]);
-      if (action === "update" ? now[f.name] !== first[f.name] : value !== null) values[f.name] = value;
+      const value = sent(f, now(f));
+      if (action === "update" ? now(f) !== first(f) : value !== null) values[f.name] = value;
     }
     setBusy(true);
     setError(undefined);
@@ -130,11 +135,14 @@ export function RecordForm({
       }}
     >
       {fields.map(f => {
-        const value = now[f.name];
-        const set = (v: unknown) => setNow({ ...now, [f.name]: v });
+        const value = now(f);
+        const set = (v: unknown) => setTyping(all => ({ ...all, [f.name]: v }));
+        // A place, an area and a property are no fields of their own: they are kept in the metadata.
+        const inside = f.kind === "place" || f.kind === "area" || f.name.includes(":");
+        const field = inside ? undefined : f.name;
         if (f.kind === "yes")
           return (
-            <div key={f.name} data-field={f.name}>
+            <div key={f.name} data-field={field}>
               <label className="check">
                 <input type="checkbox" checked={Boolean(value)} onChange={e => set(e.target.checked)} />
                 <span>
@@ -151,8 +159,7 @@ export function RecordForm({
         return (
           <Field
             key={f.name}
-            // A place is no field of its own: it is kept in the metadata.
-            name={f.kind === "place" ? undefined : f.name}
+            name={field}
             label={f.required ? f.label : `${f.label} (optional)`}
             hint={f.hint}
             wrong={tried ? problems[f.name] : undefined}
@@ -186,11 +193,12 @@ export function RecordForm({
                   </select>
                 );
               if (f.kind === "place") return <PlaceInput {...props} value={String(value)} onChange={set} />;
+              if (f.kind === "area") return <AreaInput {...props} value={String(value)} onChange={set} />;
               if (f.kind === "long") return <textarea {...text} className="input" rows={3} />;
               if (f.kind === "json")
                 return <textarea {...text} className="input code" rows={6} spellCheck={false} />;
               return (
-                <input {...text} className="input" inputMode={f.kind === "number" ? "numeric" : undefined} />
+                <input {...text} className="input" inputMode={f.kind === "number" ? "decimal" : undefined} />
               );
             }}
           </Field>

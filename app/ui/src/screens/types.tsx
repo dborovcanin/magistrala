@@ -5,30 +5,27 @@ import { CirclePlus, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import * as atom from "../api/atom";
+import { ApiError } from "../api/client";
 import { To, useApp, useChanged, useGo, useMay, useRecord, useRecords } from "../lib/app";
 import { label } from "../lib/messages";
+import {
+  calls,
+  capabilities,
+  type Draft,
+  draftOf,
+  type Measurement,
+  propertiesOf,
+  propertyOf,
+  range,
+  wrongWith,
+} from "../lib/properties";
 import { common, RecordForm } from "../ui/form";
 import { Badge, Button, buttonClass, Card, Empty, State } from "../ui/kit";
 import { type Column, RecordList } from "../ui/list";
 import { Part } from "../ui/parts";
+import { Properties } from "../ui/properties";
 import { Loaded, Screen } from "../ui/screen";
 import { Times } from "./channels";
-
-export interface Measurement {
-  name: string;
-  type?: string;
-  unit?: string;
-  access?: string;
-  [more: string]: unknown;
-}
-interface Capabilities {
-  measurements?: Measurement[];
-  commands?: { name: string; description?: string; [more: string]: unknown }[];
-  [more: string]: unknown;
-}
-
-const capabilities = (value: unknown): Capabilities =>
-  (typeof value === "string" ? JSON.parse(value) : value) ?? {};
 
 const columns: Column<atom.Row<"DeviceType">>[] = [
   { field: "name", title: "Name", sort: true, show: t => t.name },
@@ -151,6 +148,7 @@ export function DeviceType() {
 function Version({ of: v }: { of: atom.Row<"DeviceTypeVersion"> }) {
   const { is } = useApp();
   const { measurements = [], commands = [] } = capabilities(v.capabilities);
+  const properties = propertiesOf(v.capabilities);
   return (
     <div className="in stack" style={{ borderBottom: "1px solid var(--line)", gap: "0.625rem" }}>
       <div className="row">
@@ -171,16 +169,29 @@ function Version({ of: v }: { of: atom.Row<"DeviceTypeVersion"> }) {
           {measurements.map(m => (
             <Badge key={m.name}>
               {label(m.name)}
-              {m.unit && <span>· {m.unit}</span>}
+              {(m.unit || range(m)) && (
+                <span>
+                  · {range(m)} {m.unit}
+                </span>
+              )}
             </Badge>
           ))}
         </div>
       )}
       {commands.map(c => (
         <p key={c.name}>
-          <b>{label(c.name)}</b> <span className="soft">{c.description}</span>
+          <b>{label(c.name)}</b>{" "}
+          <span className="soft">
+            {c.description} {c.params && `With ${Object.keys(c.params).map(label).join(", ").toLowerCase()}.`}
+          </span>
         </p>
       ))}
+      {properties.length > 0 && (
+        <p>
+          <span className="soft">To fill in for each device:</span>{" "}
+          {properties.map(p => `${calls(p)}${p.required ? "" : " (optional)"}`).join(", ")}
+        </p>
+      )}
     </div>
   );
 }
@@ -293,8 +304,10 @@ export function NewDeviceTypeVersion() {
   const versions = useRecords("DeviceTypeVersion", { sort: { field: "version", desc: true }, limit: 200 });
   const newest = versions.data?.items.find(v => v.deviceType === wanted);
   const [measures, setMeasures] = useState<Measurement[]>();
+  const [asked, setAsked] = useState<Draft[]>();
   const from = capabilities(newest?.capabilities);
   const now = measures ?? from.measurements ?? [{ name: "", type: "number", unit: "", access: "read" }];
+  const properties = asked ?? propertiesOf(newest?.capabilities).map(draftOf);
   const back = wanted ? `/device-type/${wanted}` : "/device-types";
   return (
     <Loaded of={types} and={!versions.isPending}>
@@ -305,7 +318,7 @@ export function NewDeviceTypeVersion() {
           back={[back, all.items.find(t => t.id === wanted)?.name ?? "Device types"]}
           narrow
         >
-          <Card title="What this version measures">
+          <Card title="What devices of this version are like">
             <RecordForm
               fields={[
                 {
@@ -333,13 +346,28 @@ export function NewDeviceTypeVersion() {
               action="create"
               back={back}
               onSend={async values => {
+                const names = properties.map(p => p.name);
+                for (const [i, p] of properties.entries()) {
+                  const wrong = wrongWith(
+                    p,
+                    names.filter((_, n) => n !== i),
+                  );
+                  if (wrong) throw new ApiError(400, `${wrong}.`);
+                }
+                const measured = now.filter(m => m.name.trim());
+                const odd = measured.find(m => m.min !== undefined && m.max !== undefined && m.min > m.max);
+                if (odd) throw new ApiError(400, `The lowest of ${odd.name} is above its highest.`);
                 await atom.create(workspace.id, "DeviceTypeVersion", {
                   ...values,
                   capabilities: {
                     ...from,
-                    measurements: now
-                      .filter(m => m.name.trim())
-                      .map(m => ({ ...m, unit: m.unit || undefined })),
+                    measurements: measured.map(m => ({
+                      ...m,
+                      name: m.name.trim(),
+                      unit: m.unit || undefined,
+                      ...(m.type === "number" ? {} : { min: undefined, max: undefined }),
+                    })),
+                    deviceAttributes: properties.length ? properties.map(propertyOf) : undefined,
                   },
                 });
                 await changed();
@@ -347,6 +375,7 @@ export function NewDeviceTypeVersion() {
               }}
             >
               <Measurements value={now} onChange={setMeasures} />
+              <Properties value={properties} onChange={setAsked} />
             </RecordForm>
           </Card>
         </Screen>
@@ -361,9 +390,11 @@ function Measurements({ value, onChange }: { value: Measurement[]; onChange: (v:
   return (
     <div className="field" data-field="capabilities">
       <span className="label">Measurements</span>
-      <span className="hint">The names that the device uses in its messages.</span>
+      <span className="hint">
+        The names that the device uses in its messages, their units, and the lowest and highest they can be.
+      </span>
       {value.map((m, i) => (
-        <div className="row" key={i} style={{ flexWrap: "nowrap" }}>
+        <div className="row measure" key={i}>
           <input
             className="input"
             aria-label={`Name of measurement ${i + 1}`}
@@ -379,6 +410,20 @@ function Measurements({ value, onChange }: { value: Measurement[]; onChange: (v:
             value={m.unit ?? ""}
             onChange={e => set(i, { unit: e.target.value })}
           />
+          {(["min", "max"] as const).map(end => (
+            <input
+              key={end}
+              className="input"
+              type="number"
+              step="any"
+              style={{ width: "5rem" }}
+              aria-label={`${end === "min" ? "Lowest" : "Highest"} of measurement ${i + 1}`}
+              placeholder={end === "min" ? "Lowest" : "Highest"}
+              disabled={m.type !== "number"}
+              value={m.type === "number" ? (m[end] ?? "") : ""}
+              onChange={e => set(i, { [end]: e.target.value === "" ? undefined : Number(e.target.value) })}
+            />
+          ))}
           <select
             className="input"
             style={{ width: "auto" }}

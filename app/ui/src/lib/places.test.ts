@@ -2,7 +2,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { expect, it } from "vitest";
-import { areaOf, moving, placeOf, readPlace, routes, withPlace, writtenPlace } from "./places";
+import {
+  areaOf,
+  moving,
+  placeOf,
+  readArea,
+  readPlace,
+  routes,
+  withArea,
+  withPlace,
+  writtenArea,
+  writtenPlace,
+} from "./places";
 
 const split = { latitude: 43.5081, longitude: 16.4402 };
 
@@ -54,6 +65,36 @@ it("reads an area, as it is kept now and as it was", () => {
   expect(areaOf({ perimeter: { type: "polygon", coordinates: coordinates.slice(1) } })).toBeUndefined();
   expect(areaOf({ perimeter: { type: "circle", center: [95, 0], radius: 5 } })).toBeUndefined();
   expect(areaOf(null)).toBeUndefined();
+  expect(withArea({ floor: 2, perimeter: 1 }, field)).toEqual({ floor: 2, perimeter: field });
+  expect(withArea({ perimeter: field }, undefined)).toBeNull();
+});
+
+it("reads an area as it is typed, and writes it the same", () => {
+  const field = "43, 16\n43, 17\n44.5, 17";
+  const round = "43.5081, 16.4402, 250";
+  expect(readArea(field)).toEqual({
+    type: "polygon",
+    coordinates: [
+      [43, 16],
+      [43, 17],
+      [44.5, 17],
+    ],
+  });
+  expect(readArea(round)).toEqual({ type: "circle", center: [43.5081, 16.4402], radius: 250 });
+  for (const text of [field, round]) {
+    const area = readArea(text);
+    expect(area && writtenArea(area)).toBe(text);
+  }
+  const box = {
+    type: "rectangle",
+    bounds: [
+      [43, 16],
+      [44, 17],
+    ],
+  } as const;
+  expect(writtenArea(structuredClone(box) as never)).toBe("43, 16\n43, 17\n44, 17\n44, 16");
+  for (const wrong of ["", "43, 16", "43, 16\n43, 17", `${field}\nhere`, "43, 16, 0"])
+    expect(readArea(wrong)).toBeUndefined();
 });
 
 it("puts a way together from halves that were sent at one time", () => {
