@@ -8,6 +8,10 @@
 # Gateways, connections, type versions and what is in a group are parts of the
 # page they belong to. Devices are registered, and people invited, through Atom's
 # own API, which also handles their credentials.
+#
+# Not in this plan, as they show no records of the app: signing in, one's own
+# account, people, the workspace and its settings, first settings, and all
+# workspaces and accounts, for whoever runs the installation.
 
 # What there is in the workspace, by number, and the dashboards changed last.
 [[screen]]

@@ -864,6 +864,11 @@ textarea.input {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.snippet .long {
+  display: block;
+  max-height: 24rem;
+  overflow: auto;
+}
 .snippet .button {
   position: absolute;
   top: 0.25rem;

@@ -35,6 +35,7 @@ const links = () => import("./screens/links");
 const dashboards = () => import("./screens/dashboards");
 const people = () => import("./screens/people");
 const setup = () => import("./screens/setup");
+const enrollment = () => import("./screens/enrollment");
 const me = () => import("./screens/me");
 const workspaces = () => import("./screens/workspaces");
 const accounts = () => import("./screens/accounts");
@@ -53,6 +54,7 @@ const SCREENS: [path: string, need: Need, screen: ComponentType][] = [
   ["/edit-device/:id", "member", from(devices, "EditDevice")],
   ["/add-device", "admin", from(devices, "AddDevice")],
   ["/setup", "operator", from(setup, "Setup")],
+  ["/setup/:id", "operator", from(enrollment, "Enrollment")],
   ["/new-gateway-link", "operator", from(links, "NewGatewayLink")],
   ["/edit-gateway-link/:id", "operator", from(links, "EditGatewayLink")],
   ["/device-types", "member", from(types, "DeviceTypes")],

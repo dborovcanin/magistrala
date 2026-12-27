@@ -139,10 +139,10 @@ export function CopyButton({ text, what }: { text: string; what: string }) {
   );
 }
 
-export function Snippet({ text, what }: { text: string; what: string }) {
+export function Snippet({ text, what, long }: { text: string; what: string; long?: boolean }) {
   return (
     <pre className="snippet">
-      {text}
+      {long ? <span className="long">{text}</span> : text}
       <CopyButton text={text} what={what} />
     </pre>
   );

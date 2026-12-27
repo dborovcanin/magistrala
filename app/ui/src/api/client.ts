@@ -62,19 +62,21 @@ export function renew(): Promise<boolean> {
 export interface Options {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
+  /** The body is text of this kind, sent as it is. Without it, the body is sent as JSON. */
+  type?: string;
   signal?: AbortSignal;
   /** Do not renew the session: this is what signing in does. */
   once?: boolean;
 }
 
 export async function request(path: string, options: Options = {}): Promise<Response> {
-  const { body, signal, once } = options;
+  const { body, type, signal, once } = options;
   const send = async () => {
     try {
       return await fetch(path, {
         method: options.method ?? (body === undefined ? "GET" : "POST"),
-        headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: body === undefined ? undefined : { "Content-Type": type ?? "application/json" },
+        body: body === undefined ? undefined : type ? String(body) : JSON.stringify(body),
         signal,
       });
     } catch (error) {

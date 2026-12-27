@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 import { written } from "../api/atom";
 import { query } from "../api/client";
 import { type Box, narrowed, room, settle } from "./grid";
-import { slotsIn } from "./template";
+import { slotsIn, valuesIn } from "./template";
 import { layoutWith, placed, roundUp, type Widget, widgetsOf } from "./widgets";
 
 it("writes a query without what is not given", () => {
@@ -17,6 +17,11 @@ it("finds what a template asks for, once each", () => {
   const template =
     "{{ .Bindings.device.ID }} {{.Bindings.channel.ID}} {{ .Bindings.device.Secret }} {{ .Vars.x }}";
   expect(slotsIn(template)).toEqual(["device", "channel"]);
+  expect(slotsIn('{{ with index .Bindings "spare" }}{{ .ID }}{{ end }}')).toEqual(["spare"]);
+  expect(valuesIn('{{ .Vars.workspace }} {{ .Vars.every }} {{ index .Vars "every" }}')).toEqual([
+    "workspace",
+    "every",
+  ]);
 });
 
 it("reads a layout, and passes over what it doesn't know", () => {
