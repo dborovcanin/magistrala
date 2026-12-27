@@ -49,6 +49,15 @@ func TestDecodeReadMessagesRequestTellsZeroFromNoFilter(t *testing.T) {
 	}
 }
 
+func TestReadMessagesReqValidateRejectsUnusableValue(t *testing.T) {
+	req := readMessagesReq{chanID: "channel", workspace: "workspace", pageMeta: readers.PageMetadata{Limit: 10}}
+	require.NoError(t, req.validate())
+	for _, value := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		req.pageMeta.Value = &value
+		require.Error(t, req.validate(), "%v", value)
+	}
+}
+
 func TestDecodeListGatewayDevicesRequest(t *testing.T) {
 	got, err := decodeListGatewayDevicesRequest(context.Background(), &grpcReadersV1.ListGatewayDevicesReq{
 		ChannelId:   "channel",

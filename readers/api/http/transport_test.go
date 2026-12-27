@@ -243,3 +243,12 @@ func TestRefusals(t *testing.T) {
 		assert.NotEmpty(t, body["message"])
 	}
 }
+
+// Such a value once took the caller's device scope out of the query with it.
+func TestUnusableValueIsRefused(t *testing.T) {
+	p := newPlant(t)
+	for _, value := range []string{"NaN", "Inf", "-Inf", "1e999"} {
+		status, _ := p.get(p.bearer(customer), "messages", url.Values{"v": {value}})
+		assert.Equal(t, http.StatusBadRequest, status, value)
+	}
+}
