@@ -175,13 +175,20 @@ export async function renewSession() {
 export const signIn = (identifier: string, secret: string) =>
   call<void>("/atom/auth/login", { body: { identifier, secret }, once: true });
 export const signOut = () => call<void>("/atom/auth/logout", { method: "POST", once: true });
-export const changePassword = (current: string, next: string) =>
-  call<void>("/atom/auth/password/change", { body: { current_password: current, new_password: next } });
+export async function changePassword(current: string, next: string) {
+  // A 401 to the change says that the password is wrong, not that they are
+  // signed out: the session is renewed before it, where it has to be.
+  await call<Session>("/atom/auth/session");
+  const body = { current_password: current, new_password: next };
+  await call<void>("/atom/auth/password/change", { body, once: true });
+}
 
 // An account of one's own. None of these need a session.
 
 export const publicConfig = () =>
-  call<{ self_registration_enabled: boolean }>("/atom/auth/public-config", { once: true });
+  call<{ self_registration_enabled: boolean; oauth_providers: string[] }>("/atom/auth/public-config", {
+    once: true,
+  });
 export const register = (name: string, email: string, password: string) =>
   call<void>("/atom/auth/signup", { body: { name, email, password }, once: true });
 export const resendVerification = (email: string) =>
@@ -193,10 +200,55 @@ export const askPasswordReset = (email: string) =>
 export const resetPassword = (token: string, password: string) =>
   call<void>("/atom/auth/password/reset", { body: { token, password }, once: true });
 
+/** Where signing in with an account of another service begins. `bound` is asked for again at its end. */
+export const signInWith = (provider: string, bound: string) =>
+  `/atom/auth/oauth/${provider}/start${query({ client_state: bound })}`;
+export const endSignInWith = (code: string, bound: string) =>
+  call<void>("/atom/auth/oauth/exchange", { body: { code, client_state: bound }, once: true });
+
+/** Atom wants a sign-in of the last minutes for this. */
+export const askEmailChange = (email: string) =>
+  call<void>("/atom/auth/email/change/request", { body: { new_email: email }, once: true });
+export const confirmEmailChange = (token: string) =>
+  call<void>("/atom/auth/email/change/confirm", { body: { token }, once: true });
+
+// Access tokens, for programs that act for a person
+
+/** One action on one model; everywhere, or in one workspace, or on one record. */
+export interface Scope {
+  model: string;
+  action: string;
+  tenant_id?: string | null;
+  record_id?: string | null;
+}
+export interface AccessToken {
+  credential_id: string;
+  name: string;
+  description?: string | null;
+  status: string;
+  /** Without scopes it may do all that its owner may. */
+  scoped: boolean;
+  scopes: Scope[];
+  expires_at?: string | null;
+  last_used_at?: string | null;
+  created_at: string;
+}
+export const accessTokens = ({ signal }: Signal = {}) =>
+  call<Page<AccessToken>>(`/atom/access-tokens${query({ status: "active", limit: 100 })}`, { signal });
+/** The token itself is only in this answer. */
+export const createAccessToken = (
+  values: Pick<AccessToken, "name" | "scopes"> & { description?: string; expires_at?: string },
+) => call<{ credential_id: string; token: string }>("/atom/access-tokens", { body: values });
+export const setScopes = (id: string, scopes: Scope[]) =>
+  call<void>(`/atom/access-tokens/${id}/scopes`, { method: "PUT", body: { scopes } });
+export const revokeAccessToken = (id: string) =>
+  call<void>(`/atom/access-tokens/${id}`, { method: "DELETE" });
+
 // Invitations by email
 
 export interface Invitation {
   id: string;
+  tenant_id: string;
   invitee_email: string | null;
   invitee_name: string | null;
   roles: string[];
@@ -209,6 +261,11 @@ export const invitations = (tenant: string, { signal }: Signal = {}) =>
   call<Page<Invitation>>(`/atom/tenants/${tenant}/invitations${query({ state: "pending", limit: MOST })}`, {
     signal,
   });
+/** Those the person got, and did not answer. */
+export const myInvitations = ({ signal }: Signal = {}) =>
+  call<Page<Invitation>>(`/atom/invitations${query({ state: "pending", limit: MOST })}`, { signal });
+export const answerInvitation = (tenant: string, answer: "accept" | "reject") =>
+  call<void>(`/atom/tenants/${tenant}/invitations/${answer}`, { method: "POST" });
 export const invite = (tenant: string, email: string, roles: string[]) =>
   call<Invitation>(`/atom/tenants/${tenant}/invitations`, { body: { invitee_email: email, roles } });
 export const uninvite = (tenant: string, id: string) =>
@@ -230,6 +287,8 @@ export const mayCreateWorkspace = async ({ signal }: Signal = {}) => {
   const platform = { model: "Platform", id: "00000000-0000-0000-0000-000000000000", action: "create_tenant" };
   return (await app<{ allowed: boolean }>("check", platform, signal)).allowed;
 };
+export const workspace = (id: string, { signal }: Signal = {}) =>
+  call<Workspace>(`/atom/tenants/${id}`, { signal });
 export const createWorkspace = (name: string) => call<Workspace>("/atom/tenants", { body: { name } });
 export const myRoles = (tenant: string) => call<{ roles: string[] }>(`/atom/tenants/${tenant}/my-roles`);
 
@@ -319,8 +378,10 @@ export async function names(tenant: string, people: string[], teams: string[], o
 export const createEntity = (
   entity: Pick<Entity, "kind" | "name"> & { external_id?: string; tenant_id?: string },
 ) => call<Entity>("/atom/entities", { body: { attributes: {}, ...entity } });
-export const updateEntity = (id: string, values: { name?: string; external_id?: string | null }) =>
-  call<Entity>(`/atom/entities/${id}`, { method: "PATCH", body: values });
+export const updateEntity = (
+  id: string,
+  values: { name?: string; external_id?: string | null; attributes?: { email: string } },
+) => call<Entity>(`/atom/entities/${id}`, { method: "PATCH", body: values });
 export const entity = (id: string, { signal }: Signal = {}) =>
   call<Entity>(`/atom/entities/${id}`, { signal });
 export const setEnabled = (id: string, enabled: boolean) =>

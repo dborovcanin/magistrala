@@ -73,6 +73,8 @@ export function Picker({
   const search = usePaused(text.trim());
   const listId = useId();
   const close = useCallback(() => setOpen(false), []);
+  // What the arrows lead to stays in sight.
+  const chosen = useCallback((e: HTMLElement | null) => e?.scrollIntoView({ block: "nearest" }), []);
   const ref = useAway(open, close);
   const found = useQuery({
     queryKey: ["find", workspace.id, kind, search],
@@ -109,8 +111,10 @@ export function Picker({
         onKeyDown={e => {
           if (e.key === "ArrowDown") setAt(Math.min(at + 1, options.length - 1));
           else if (e.key === "ArrowUp") setAt(Math.max(at - 1, 0));
-          else if (e.key === "Enter" && open) pick(options[at]);
-          else if (e.key === "Tab") return setOpen(false);
+          else if (e.key === "Enter" && open) {
+            e.preventDefault();
+            return pick(options[at]);
+          } else if (e.key === "Tab") return setOpen(false);
           else return;
           e.preventDefault();
           setOpen(true);
@@ -122,6 +126,7 @@ export function Picker({
             <button
               key={o.id}
               id={`${listId}-${i}`}
+              ref={i === at ? chosen : undefined}
               type="button"
               role="option"
               tabIndex={-1}

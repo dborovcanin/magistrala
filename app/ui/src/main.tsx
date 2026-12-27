@@ -19,9 +19,10 @@ import * as atom from "./api/atom";
 import { ApiError } from "./api/client";
 import { AppProvider, type Need, useAccess, useTo } from "./lib/app";
 import { from, loadScreens } from "./lib/screens";
+import { applyTheme } from "./lib/theme";
 import { SignIn } from "./screens/sign-in";
 import { Nowhere } from "./screens/start";
-import { applyTheme, Shell } from "./shell";
+import { Shell } from "./shell";
 import { Problem, Toasts } from "./ui/kit";
 import { Closed, Guard, Waiting } from "./ui/screen";
 
@@ -34,10 +35,13 @@ const links = () => import("./screens/links");
 const dashboards = () => import("./screens/dashboards");
 const people = () => import("./screens/people");
 const setup = () => import("./screens/setup");
+const me = () => import("./screens/me");
 const account = () => import("./screens/account");
 
 const ResetPassword = from(account, "ResetPassword");
 const VerifyEmail = from(account, "VerifyEmail");
+const ConfirmEmail = from(account, "ConfirmEmail");
+const SignedInWith = from(account, "SignedInWith");
 const AcceptInvitation = lazy(async () => ({ default: (await account()).AcceptInvitation }));
 
 const SCREENS: [path: string, need: Need, screen: ComponentType][] = [
@@ -73,6 +77,7 @@ const SCREENS: [path: string, need: Need, screen: ComponentType][] = [
   ["/new-team", "admin", from(people, "NewTeam")],
   ["/edit-team/:id", "admin", from(people, "EditTeam")],
   ["/new-team-member", "admin", from(people, "NewTeamMember")],
+  ["/account", "anybody", from(me, "Account")],
 ];
 
 function Start() {
@@ -112,6 +117,8 @@ function App() {
   // Links from emails, for whoever opens them.
   if (path === "/reset-password") return <Late screen={<ResetPassword />} />;
   if (path === "/verify-email") return <Late screen={<VerifyEmail />} />;
+  if (path === "/confirm-email-change") return <Late screen={<ConfirmEmail />} />;
+  if (path === "/signed-in") return <Late screen={<SignedInWith />} />;
   if (invited && (signedIn || access.state === "nowhere"))
     return <Late screen={<AcceptInvitation onIn={enter} />} />;
   switch (access.state) {

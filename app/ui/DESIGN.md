@@ -54,6 +54,8 @@ All are in `src/ui`, but for the menu and the bar, in `src/shell.tsx`.
 - **RecordForm**: one column, labels above, "(optional)" where a field may
   stay empty, hints below. What is wrong is said at the field, once sending
   was tried.
+- **Dialog**: for one short thing that doesn't need a page. The first field has
+  the focus. It stays open, with what was typed, when something goes wrong.
 - **Part**: the records that belong to the one on the page, added to and taken
   from in place.
 - **State**: a shield in colour and a soft word. **Badge**: tags and kinds, a

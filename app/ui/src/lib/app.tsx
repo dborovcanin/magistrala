@@ -9,14 +9,15 @@ import { Link, type LinkProps, useNavigate, useSearchParams } from "react-router
 import * as atom from "../api/atom";
 import { onSignedOut } from "../api/client";
 
-export type Need = "member" | atom.Role;
+/** Who a screen is for. `anybody`: in whichever workspace. */
+export type Need = "anybody" | "member" | atom.Role;
 
 interface App {
   me: string;
   workspace: atom.Workspace;
   workspaces: atom.Workspace[];
   /** Everyone is a member; an admin is an operator too, and an operator a viewer. */
-  is: (role: Need) => boolean;
+  is: (role: "member" | atom.Role) => boolean;
   switchTo: (id: string) => void;
 }
 
@@ -116,6 +117,15 @@ export function AppProvider({ app, children }: { app: App; children: ReactNode }
   return <Context value={app}>{children}</Context>;
 }
 
+/** Whoever is signed in. */
+export function useMe() {
+  const { me } = useApp();
+  return useQuery({
+    queryKey: ["entity", me],
+    queryFn: ({ signal }) => atom.entity(me, { signal }),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+}
 /** An address in this workspace: it says which one where there are several. */
 export function useTo() {
   const { workspace, workspaces } = useApp();

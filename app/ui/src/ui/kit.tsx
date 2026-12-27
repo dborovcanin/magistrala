@@ -284,7 +284,16 @@ export function Dialog({
   const id = useId();
   useEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+      // To where they type first, not to the cross. A box that opens a list would cover the
+      // rest, and so would the keyboard of a phone.
+      const first = dialog.querySelector<HTMLElement>(
+        ".in :is(input:not([hidden]), select, textarea):enabled",
+      );
+      const fingers = matchMedia("(pointer: coarse)").matches;
+      if (first && first.role !== "combobox" && !fingers) first.focus();
+    }
     return () => dialog?.close();
   }, []);
   return (

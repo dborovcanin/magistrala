@@ -91,7 +91,8 @@ export function Closed({ gone }: { gone?: boolean }) {
 }
 
 export function Guard({ need, children }: { need: Need; children: ReactNode }) {
-  return useApp().is(need) ? children : <Closed />;
+  const { is } = useApp();
+  return need === "anybody" || is(need) ? children : <Closed />;
 }
 
 /** Waits for a record, then shows it; says so when there is none to see. */

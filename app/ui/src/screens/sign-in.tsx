@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import * as atom from "../api/atom";
 import { ApiError, explain } from "../api/client";
+import { SERVICES, signInElsewhere } from "../lib/elsewhere";
 import { AccountForm, type Asked } from "../ui/account-form";
 import { Door } from "../ui/door";
 import { Button, Empty, useToast } from "../ui/kit";
@@ -42,6 +43,11 @@ export function SignIn({
       await atom.signIn(name, password);
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401)) throw e;
+      // The password was right, but the link in their mail was not opened yet.
+      if (e.message.includes("verification required")) {
+        if (name.includes("@")) return setMailed({ to: name, what: "register" });
+        throw new ApiError(401, "Open the link in your mail first. To get another, sign in with your email.");
+      }
       throw new ApiError(
         401,
         "The name or the password isn't right. After several wrong tries, wait 15 minutes.",
@@ -64,13 +70,25 @@ export function SignIn({
     setMailed({ to: email, what: "forgot" });
   };
 
+  const services = config.data?.oauth_providers ?? [];
+  const others = services.length > 0 && (
+    <div className="stack others">
+      <p className="soft">or</p>
+      {services.map(name => (
+        <Button key={name} onClick={() => signInElsewhere(name)}>
+          Go on with {SERVICES[name] ?? name}
+        </Button>
+      ))}
+    </div>
+  );
+
   if (mailed)
     return (
       <Door id="sign-in" title="Look in your mail" heading="">
         <Empty title="Look in your mail">
           <p>
             {mailed.what === "register"
-              ? `Your account is made. Open the link sent to ${mailed.to}, then sign in.`
+              ? `Your account is there. Open the link sent to ${mailed.to}, then sign in.`
               : `If ${mailed.to} belongs to an account, a link to choose a new password is on its way.`}
           </p>
         </Empty>
@@ -99,6 +117,7 @@ export function SignIn({
           act="Make an account"
           onSubmit={register}
         />
+        {others}
         <p className="ways">
           <button type="button" className="link" onClick={() => go("sign-in")}>
             Have an account? <b>Sign in</b>
@@ -124,6 +143,7 @@ export function SignIn({
         <p className="lead">{note ?? "You were signed out. Sign in to go on where you were."}</p>
       )}
       <AccountForm key={way} asks={["name", "password"]} act="Sign in" onSubmit={signIn} />
+      {others}
       {!over && (
         <p className="ways">
           <button type="button" className="link" onClick={() => go("forgot")}>

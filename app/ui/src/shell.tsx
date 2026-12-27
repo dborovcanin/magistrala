@@ -1,7 +1,6 @@
 // Copyright (c) Abstract Machines
 // SPDX-License-Identifier: Apache-2.0
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Boxes,
   Check,
@@ -11,7 +10,6 @@ import {
   ClipboardList,
   Cpu,
   House,
-  KeyRound,
   LayoutDashboard,
   LogOut,
   Moon,
@@ -21,15 +19,17 @@ import {
   RadioTower,
   Settings2,
   Sun,
+  UserRound,
   Users,
   UsersRound,
 } from "lucide-react";
 import { type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
 import { NavLink, useLocation } from "react-router";
-import * as atom from "./api/atom";
-import { type Need, To, useApp, useTo } from "./lib/app";
+import { type Need, To, useApp, useMe, useTo } from "./lib/app";
+import { chooseTheme, isDark } from "./lib/theme";
 import { NewWorkspace, useMayCreateWorkspace } from "./screens/start";
-import { Alone, Button, Dialog, Field, Menu, Problem, useToast } from "./ui/kit";
+import { useInvited } from "./ui/invited";
+import { Alone, Button, Menu } from "./ui/kit";
 import { Trail, Waiting } from "./ui/screen";
 
 /** `at`: the first part of the address of every screen that belongs to it. */
@@ -64,25 +64,22 @@ const MENU: { name?: string; places: Place[]; under?: Place[] }[] = [
 const PLACES = MENU.flatMap(g => [...g.places, ...(g.under ?? [])]);
 
 const phone = matchMedia("(max-width: 45rem)");
-const roleName = (is: (need: Need) => boolean) =>
+const roleName = (is: ReturnType<typeof useApp>["is"]) =>
   is("admin") ? "Admin" : is("operator") ? "Operator" : is("viewer") ? "Viewer" : "Guest";
 
 export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut: () => void }) {
-  const { is, me, workspace, workspaces, switchTo } = useApp();
+  const { is, workspace, workspaces, switchTo } = useApp();
   const to = useTo();
   const path = useLocation().pathname;
-  const [asks, setAsks] = useState<"password" | "workspace">();
+  const [making, setMaking] = useState(false);
   const [thin, setThin] = useState(() => localStorage.getItem("menu") === "thin");
   const [open, setOpen] = useState(false);
   const [end, setEnd] = useState<HTMLElement | null>(null);
-  const person = useQuery({
-    queryKey: ["entity", me],
-    queryFn: ({ signal }) => atom.entity(me, { signal }),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
+  const person = useMe();
   // Whoever was made in a workspace is bound to it, and could not use another.
   const mayCreate = useMayCreateWorkspace(person.data?.tenant_id === null);
   const name = person.data?.name ?? "You";
+  const invited = useInvited().data?.length ?? 0;
 
   // On a phone, the menu is gone once they went somewhere.
   useEffect(() => setOpen(false), [path]);
@@ -93,7 +90,7 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
     return () => document.removeEventListener("keydown", close);
   }, [open]);
 
-  const may = (p: Place) => is(p.need ?? "member");
+  const may = ({ need = "member" }: Place) => need === "anybody" || is(need);
   const here = PLACES.find(p => p.at.test(path.split("/")[1] ?? "") && may(p));
   const trail = useMemo(() => ({ end, place: here?.path }), [end, here]);
   const link = (p: Place) => (
@@ -131,7 +128,7 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
               </button>
             ))}
             {mayCreate && (
-              <button type="button" onClick={() => setAsks("workspace")}>
+              <button type="button" onClick={() => setMaking(true)}>
                 <Plus size={14} /> New workspace
               </button>
             )}
@@ -204,14 +201,15 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
                 <span className="extra">
                   <b>{name}</b> <small>{roleName(is)}</small>
                 </span>
-                <span className="initial">{name.slice(0, 1)}</span>
+                <span className={`initial ${invited ? "news" : ""}`}>{name.slice(0, 1)}</span>
               </>
             }
           >
+            <To to="/account">
+              <UserRound size={14} /> <span className="grow">Your account</span>
+              {invited > 0 && <span className="badge warn">{invited} to answer</span>}
+            </To>
             <Theme />
-            <button type="button" onClick={() => setAsks("password")}>
-              <KeyRound size={14} /> Change password
-            </button>
             <button type="button" onClick={onSignOut}>
               <LogOut size={14} /> Sign out
             </button>
@@ -225,12 +223,11 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
           </Trail>
         </div>
       </div>
-      {asks === "password" && <Password onClose={() => setAsks(undefined)} />}
-      {asks === "workspace" && (
+      {making && (
         <NewWorkspace
-          onClose={() => setAsks(undefined)}
+          onClose={() => setMaking(false)}
           onMade={id => {
-            setAsks(undefined);
+            setMaking(false);
             switchTo(id);
           }}
         />
@@ -239,92 +236,11 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
   );
 }
 
-const THEME = "theme";
-const system = matchMedia("(prefers-color-scheme: dark)");
-
-/** Light or dark, as the person chose here, or as their system is. */
-export function applyTheme() {
-  const wanted = localStorage.getItem(THEME) ?? (system.matches ? "dark" : "light");
-  document.documentElement.dataset.theme = wanted;
-}
-system.addEventListener("change", applyTheme);
-
 function Theme() {
-  const dark = document.documentElement.dataset.theme === "dark";
+  const dark = isDark();
   return (
-    <button
-      type="button"
-      onClick={() => {
-        localStorage.setItem(THEME, dark ? "light" : "dark");
-        applyTheme();
-      }}
-    >
+    <button type="button" onClick={() => chooseTheme(dark ? "light" : "dark")}>
       {dark ? <Sun size={14} /> : <Moon size={14} />} {dark ? "Light" : "Dark"} colours
     </button>
-  );
-}
-
-function Password({ onClose }: { onClose: () => void }) {
-  const say = useToast();
-  const client = useQueryClient();
-  const [now, setNow] = useState("");
-  const [next, setNext] = useState("");
-  const [error, setError] = useState<unknown>();
-  const [busy, setBusy] = useState(false);
-  return (
-    <Dialog title="Change your password" onClose={onClose}>
-      <form
-        className="form"
-        onSubmit={async e => {
-          e.preventDefault();
-          setBusy(true);
-          setError(undefined);
-          try {
-            await atom.changePassword(now, next);
-            say("Your password is changed");
-            onClose();
-            await client.invalidateQueries({ queryKey: ["session"] });
-          } catch (e) {
-            setError(e);
-            setBusy(false);
-          }
-        }}
-      >
-        <Field label="Password now">
-          {p => (
-            <input
-              {...p}
-              className="input"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={now}
-              onChange={e => setNow(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="New password" hint="At least 8 characters.">
-          {p => (
-            <input
-              {...p}
-              className="input"
-              type="password"
-              autoComplete="new-password"
-              minLength={8}
-              required
-              value={next}
-              onChange={e => setNext(e.target.value)}
-            />
-          )}
-        </Field>
-        <Problem error={error} />
-        <div className="row end">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" look="main" busy={busy}>
-            Change it
-          </Button>
-        </div>
-      </form>
-    </Dialog>
   );
 }

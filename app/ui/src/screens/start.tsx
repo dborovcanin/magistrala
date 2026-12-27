@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import * as atom from "../api/atom";
 import { Door } from "../ui/door";
+import { Invited, useInvited } from "../ui/invited";
 import { Button, Dialog, Empty, Field, Problem, useToast } from "../ui/kit";
 import { TYPES } from "./start-types";
 
@@ -98,12 +99,21 @@ export function NewWorkspace({ onMade, onClose }: { onMade: (id: string) => void
 /** Signed in, and in no workspace. */
 export function Nowhere({ onMade, onSignOut }: { onMade: (id: string) => void; onSignOut: () => void }) {
   const may = useMayCreateWorkspace();
+  const invited = useInvited().data ?? [];
   return (
-    <Door id="none" title="Start" heading={may ? "Make your first workspace" : ""}>
+    <Door id="none" title="Start" heading={may && !invited.length ? "Make your first workspace" : ""}>
+      {invited.length > 0 && (
+        <>
+          <h1>You are invited</h1>
+          <Invited of={invited} onIn={onMade} />
+          {may && <h1>Or make a workspace of your own</h1>}
+        </>
+      )}
       {may ? (
         <WorkspaceForm onMade={onMade} />
       ) : (
-        may === false && (
+        may === false &&
+        !invited.length && (
           <Empty title="You are in no workspace yet">
             <p>Ask an admin to add you, then load this page again.</p>
           </Empty>

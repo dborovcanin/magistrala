@@ -434,6 +434,9 @@ button.switcher {
   color: var(--link);
   text-transform: capitalize;
 }
+.initial.news {
+  box-shadow: 0 0 0 2px var(--on);
+}
 .main {
   min-width: 0;
   padding: 0.5rem 2rem 3rem;
@@ -610,6 +613,9 @@ textarea.input {
 .field > .label {
   font-weight: 500;
 }
+.label {
+  font-weight: 500;
+}
 .field .hint {
   color: var(--ink-soft);
   font-size: var(--text-s);
@@ -697,6 +703,23 @@ textarea.input {
   font: 500 var(--text-s) / 1.25rem var(--look-body);
   vertical-align: middle;
   white-space: nowrap;
+}
+.badge button {
+  display: grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  margin-right: -0.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.badge button:hover {
+  background: var(--line);
+  color: var(--ink);
 }
 .badge.warn {
   border-color: transparent;
@@ -789,6 +812,12 @@ textarea.input {
 }
 .facts dd {
   overflow-wrap: anywhere;
+}
+.facts dt:has(+ .row) {
+  align-self: center;
+}
+.facts .row {
+  min-height: 1.75rem;
 }
 .note {
   display: flex;
@@ -1203,6 +1232,11 @@ dialog > .in {
   gap: 0.25rem 1.5rem;
   padding-top: 1.5rem;
 }
+.door .others {
+  gap: 0.5rem;
+  padding-top: 1rem;
+  text-align: center;
+}
 .door .ways b {
   font-weight: 600;
 }
@@ -1516,6 +1550,32 @@ button.link:hover {
   background: var(--line-1);
 }
 
+/* What a token may do, a line for each kind of thing */
+
+.allow fieldset {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr) 15rem;
+  align-items: start;
+  gap: 0.5rem 1rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+.allow fieldset:last-child {
+  border-bottom: 0;
+}
+.allow .row {
+  gap: 0.25rem 1.25rem;
+}
+.allow .stack {
+  gap: 0.5rem;
+}
+.allow .badge {
+  max-width: 100%;
+}
+
 /* While it is arranged */
 
 .cell[tabindex] {
@@ -1754,6 +1814,9 @@ button.link:hover {
   .crumbs .extra,
   .you > .extra {
     display: none;
+  }
+  .allow fieldset {
+    grid-template-columns: minmax(0, 1fr);
   }
   .main {
     padding: 1rem 0.75rem 2rem;
