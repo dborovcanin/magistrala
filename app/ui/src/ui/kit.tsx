@@ -134,7 +134,7 @@ export function CopyButton({ text, what }: { text: string; what: string }) {
       title={done ? "Copied" : `Copy ${what}`}
       onClick={() => navigator.clipboard.writeText(text).then(() => setDone(true))}
     >
-      {done ? <Check size={14} /> : <Copy size={14} />}
+      {done ? <Check size={14} className="ticked" /> : <Copy size={14} />}
     </Button>
   );
 }

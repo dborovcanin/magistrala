@@ -33,6 +33,25 @@ under their name, or in their system.
 - Space comes in quarters of a rem: 0.5 between controls, 1 between cards.
 - Corners are `--look-radius`; cards are `--round`, a little rounder.
 
+## Motion
+
+Short, and only where something answers a hand or comes into sight. `--quick`
+is for what is pressed or pointed at, and for small lists; `--calm` for a
+screen, a dialog, a note. Both end softly, with `--ease`.
+
+- A new screen, a dialog or a note comes up by a few pixels as it appears. A
+  list that opens comes down from its button. A toast goes as softly as it came.
+- A button gives way a little when it is pressed. Bars, gauges and pies move to
+  their new value.
+- What is still loading is only shown after a tenth of a second, so that a quick
+  answer doesn't blink.
+- Rows, and charts over time, do not move when new data comes: people read them.
+- Move only `opacity`, `translate`, `rotate`, `scale` and colours. Anything else
+  makes the browser arrange the whole page again.
+- Whoever asked their system for less motion gets none: take the times from
+  the variables, which are zero then. What repeats without end is turned off
+  at the end of `theme.css`.
+
 ## Parts
 
 All are in `src/ui`, but for the menu and the bar, in `src/shell.tsx`.

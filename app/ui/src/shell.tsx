@@ -24,8 +24,8 @@ import {
   Users,
   UsersRound,
 } from "lucide-react";
-import { type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
-import { NavLink, useLocation } from "react-router";
+import { type ReactNode, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { NavLink, useLocation, useNavigationType } from "react-router";
 import { type Need, To, useApp, useMe, useRunsPlatform, useTo } from "./lib/app";
 import { chooseTheme, isDark } from "./lib/theme";
 import { NewWorkspace, useMayCreateWorkspace } from "./screens/start";
@@ -100,6 +100,13 @@ export function Shell({ children, onSignOut }: { children: ReactNode; onSignOut:
   const name = person.data?.name ?? "You";
   const invited = useInvited().data?.length ?? 0;
 
+  // Another page is read from its top. Back is where they were, which the browser knows.
+  const way = useNavigationType();
+  const was = useRef(path);
+  useLayoutEffect(() => {
+    if (was.current !== path && way !== "POP") scrollTo(0, 0);
+    was.current = path;
+  }, [path, way]);
   // On a phone, the menu is gone once they went somewhere.
   useEffect(() => setOpen(false), [path]);
   useEffect(() => {
