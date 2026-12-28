@@ -126,6 +126,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/app/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The records the person may read, in groups and added up, for a total or a report. Values they may not read are in no sum */
+        post: operations["summary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/app/get": {
         parameters: {
             query?: never;
@@ -292,7 +309,9 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        HumanUpdate: Record<string, never>;
+        HumanUpdate: {
+            name?: string;
+        };
         Device: {
             /** Format: uuid */
             id: string;
@@ -397,7 +416,10 @@ export interface components {
             deviceType?: string;
             /** @enum {string} */
             status?: "draft" | "active" | "deprecated";
-            version?: number;
+            /** @description A new number, or an amount to add to the one the record holds */
+            version?: number | {
+                add: number;
+            };
         };
         GatewayLink: {
             /** Format: uuid */
@@ -1156,6 +1178,8 @@ export interface operations {
                     };
                     /** @description Reference fields whose records come along, as `customer.name` */
                     joins?: string[];
+                    /** @description The fields to return, `customer.name` for a joined record's; all without it. The id always comes, and in a list the field of the sort */
+                    fields?: string[];
                     limit?: number;
                     /** @description The last record of the page before: its id, and its value of the sort field */
                     after?: {
@@ -1218,6 +1242,119 @@ export interface operations {
             };
         };
     };
+    summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    model: "Human" | "Device" | "DeviceType" | "DeviceTypeVersion" | "GatewayLink" | "GroupDevice" | "Channel" | "GroupChannel" | "Publisher" | "Subscriber" | "Dashboard" | "Group" | "Team" | "TeamMember" | "Workspace";
+                    /**
+                     * Format: uuid
+                     * @description The tenant the person works in
+                     */
+                    tenant_id?: string;
+                    filters?: {
+                        field: string;
+                        /** @enum {string} */
+                        op: "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "in" | "is_null" | "not_null";
+                        value?: string | number | boolean;
+                        /** @description For `in` */
+                        values?: unknown[];
+                    }[];
+                    /** @description Words to find, ten at most: each must be in some searched field the person may read. Searched: Human (name); Device (external_id, name, tags); DeviceType (description, name); Channel (description, name, tags); Dashboard (description, name, tags); Group (description, name, tags); Team (description, name) */
+                    search?: string;
+                    /** @description One group for each value of these fields, `customer.region` through a reference. One group of all without it */
+                    by?: string[];
+                    /** @description Numbers to add up */
+                    sum?: string[];
+                    /** @description Numbers to take the average of */
+                    avg?: string[];
+                    /** @description Numbers or times to find the least of */
+                    min?: string[];
+                    /** @description Numbers or times to find the most of */
+                    max?: string[];
+                    sort?: {
+                        /** @description `count`, `sum.price`, or a field of `by` */
+                        field: string;
+                        desc?: boolean;
+                    };
+                    limit?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            by: {
+                                [key: string]: unknown;
+                            };
+                            count: number;
+                            sum?: {
+                                [key: string]: number | null;
+                            };
+                            avg?: {
+                                [key: string]: number | null;
+                            };
+                            min?: {
+                                [key: string]: number | null;
+                            };
+                            max?: {
+                                [key: string]: number | null;
+                            };
+                        }[];
+                    };
+                };
+            };
+            /** @description The request is wrong, and why */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        code?: string;
+                    };
+                };
+            };
+            /** @description Nobody is signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        code?: string;
+                    };
+                };
+            };
+            /** @description The rules do not allow it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error?: string;
+                        code?: string;
+                    };
+                };
+            };
+        };
+    };
     get: {
         parameters: {
             query?: never;
@@ -1239,6 +1376,8 @@ export interface operations {
                     id: string;
                     /** @description Reference fields whose records come along, as `customer.name` */
                     joins?: string[];
+                    /** @description The fields to return, `customer.name` for a joined record's; all without it. The id always comes, and in a list the field of the sort */
+                    fields?: string[];
                 };
             };
         };
@@ -1385,6 +1524,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     values: components["schemas"]["DeviceTypeCreate"];
                 } | {
                     /** @constant */
@@ -1394,6 +1535,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     values: components["schemas"]["DeviceTypeVersionCreate"];
                 } | {
                     /** @constant */
@@ -1403,6 +1546,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     values: components["schemas"]["GatewayLinkCreate"];
                 } | {
                     /** @constant */
@@ -1412,6 +1557,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     values: components["schemas"]["ChannelCreate"];
                 } | {
                     /** @constant */
@@ -1421,6 +1568,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     values: components["schemas"]["DashboardCreate"];
                 } | {
                     /** @constant */
@@ -1430,6 +1579,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     values: components["schemas"]["GroupCreate"];
                 } | {
                     /** @constant */
@@ -1439,6 +1590,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     values: components["schemas"]["TeamCreate"];
                 } | {
                     /** @constant */
@@ -1448,6 +1601,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     values: components["schemas"]["TeamMemberCreate"];
                 };
             };
@@ -1534,6 +1689,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     /** Format: uuid */
                     id: string;
                     values: components["schemas"]["HumanUpdate"];
@@ -1545,6 +1702,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     /** Format: uuid */
                     id: string;
                     values: components["schemas"]["DeviceUpdate"];
@@ -1556,6 +1715,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     /** Format: uuid */
                     id: string;
                     values: components["schemas"]["DeviceTypeUpdate"];
@@ -1567,6 +1728,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     /** Format: uuid */
                     id: string;
                     values: components["schemas"]["DeviceTypeVersionUpdate"];
@@ -1578,6 +1741,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     /** Format: uuid */
                     id: string;
                     values: components["schemas"]["GatewayLinkUpdate"];
@@ -1589,6 +1754,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     /** Format: uuid */
                     id: string;
                     values: components["schemas"]["ChannelUpdate"];
@@ -1600,6 +1767,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     /** Format: uuid */
                     id: string;
                     values: components["schemas"]["DashboardUpdate"];
@@ -1613,6 +1782,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     /** Format: uuid */
                     id: string;
                     values: components["schemas"]["GroupUpdate"];
@@ -1624,6 +1795,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     /** Format: uuid */
                     id: string;
                     values: components["schemas"]["TeamUpdate"];
@@ -1635,6 +1808,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     /** Format: uuid */
                     id: string;
                     values: components["schemas"]["WorkspaceUpdate"];
@@ -1727,6 +1902,8 @@ export interface operations {
                     id: string;
                     /** @description The revision that was read, so that nobody's change is lost: 409 when the record moved on. For Dashboard (revision) */
                     expected_revision?: number;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                 };
             };
         };
@@ -1803,6 +1980,8 @@ export interface operations {
                      * @description The tenant the person works in
                      */
                     tenant_id?: string;
+                    /** @description The app's own name for the request, a new UUID: sent again under it when no answer came, it is made once */
+                    retry_key?: string;
                     writes: {
                         /**
                          * @description Takes what the call of that name takes

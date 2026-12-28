@@ -27,6 +27,7 @@ entity Team in [Workspace] {
 };
 
 entity Human in [Team] {
+  @search name: String,
   @through("TeamMember") teams: Set<Team>,
 };
 
